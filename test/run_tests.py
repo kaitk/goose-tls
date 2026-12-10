@@ -236,6 +236,9 @@ class Tests:
 def find_tests(names):
     """test/<area>/*.goose, or those of them whose area or name is in `names`."""
     tests = sorted(p for p in HERE.glob("*/*.goose") if p.parent.name not in ("expected", "tools"))
+    # QUIC is a mode of the Goose server only (docs/decisions.md, "QUIC").
+    if os.environ.get("GOOSE_TLS_SERVER") == "openssl":
+        tests = [t for t in tests if t.stem != "rfc9001"]
     stems = {}
     for t in tests:
         if t.stem in stems:

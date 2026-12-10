@@ -108,6 +108,9 @@ scripts/test.sh
 GOOSE_TLS_SERVER=openssl GOOSE_HOME=$HOME/.goose-openssl scripts/test.sh
 ```
 
+With `GOOSE_TLS_SERVER=openssl`, `test/run_tests.py` skips `server/rfc9001`, since QUIC
+is a mode of the Goose server only ([decisions](decisions.md#quic), 2026-12-10).
+
 ## Tests
 
 `scripts/test.sh` runs everything:
@@ -214,9 +217,9 @@ manual dispatch (`gh workflow run CI`), it runs `scripts/test.sh` in both server
 `libssl-dev`, and on macOS 26 (arm64), against Homebrew's `openssl@3` with the
 `openssl` formula's command. On Windows Server 2025, in Git Bash, it runs what passes
 there ([Windows](#windows)), in both builds: `test/run_tests.py` and
-`scripts/test-crypto.sh`, against vcpkg's `openssl:x64-windows`, with the `openssl`
-command the runner has; `scripts/test-handshake.sh` needs the test programs' POSIX
-sockets. A pull request gets only `test/run_tests.py` on Linux. The runners fetch Goose
+`scripts/test-crypto.sh`, with the `openssl` command the runner has, against vcpkg's
+`openssl:x64-windows`, which takes minutes to build and is cached under the commit of
+the image's vcpkg; `scripts/test-handshake.sh` needs the test programs' POSIX sockets. A pull request gets only `test/run_tests.py` on Linux. The runners fetch Goose
 through `scripts/goose.sh`, and cache it under a key made from that script's hash, so
 moving the pin needs no change to the workflow. The Windows runner checks out with
 `core.autocrlf` off, so the files are as committed. tlsfuzzer and the sanitizer run
