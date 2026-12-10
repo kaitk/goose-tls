@@ -61,7 +61,7 @@ OpenSSL's headers and libraries installed ([development](docs/development.md#ope
 
 ```goose
 import std;
-import tls from "github.com/kaitk/goose-tls@v0.0.6";
+import tls from "github.com/kaitk/goose-tls@v0.0.7";
 
 fn main() {
     let ctx, ok = tls::server_files("server.crt", "server.key", ["h2", "http/1.1"]);
@@ -87,8 +87,8 @@ fn main() {
 goose build server.goose
 ```
 
-The tag `v0.0.6` has every feature above and the performance figures; QUIC's mode came
-in it. `v0.0.4` replaced libssl's server with the Goose server and removed kTLS's
+The tag `v0.0.7` has every feature above and the performance figures, and builds with
+Goose `v2026.6`; QUIC's mode came in `v0.0.6`. `v0.0.4` replaced libssl's server with the Goose server and removed kTLS's
 calls; `v0.0.3` is the last release with both.
 
 `test/tools/echo_server.goose` is a whole server, and `test/tools/client.goose` a whole
