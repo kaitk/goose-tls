@@ -1215,7 +1215,8 @@ uint8_t tlsg_quic_keys(int64_t h, int64_t level, int64_t d, int64_t s) {
 }
 
 /* The next phase's 1-RTT keys each way from the current ones ("quic ku",
-   section 6.1), unless they are there already. */
+   section 6.1), unless they are there already. On failure neither way is
+   kept: a read key alone would pass for both here and in rotate. */
 uint8_t tlsg_quic_next(int64_t h) {
     gconn *c = CONN(h);
     if (!c->q || !c->q->level[QK_APP].rd.aead) return 0;
@@ -1230,6 +1231,10 @@ uint8_t tlsg_quic_next(int64_t h) {
     OPENSSL_cleanse(rd, sizeof rd);
     OPENSSL_cleanse(wr, sizeof wr);
     EVP_MAC_CTX_free(m);
+    if (!ok) {
+        qkey_clear(&next->rd);
+        qkey_clear(&next->wr);
+    }
     return (uint8_t)ok;
 }
 
