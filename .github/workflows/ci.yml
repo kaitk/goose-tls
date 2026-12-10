@@ -1,0 +1,87 @@
+# What runs when, and why: docs/development.md, "Continuous integration".
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "37 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A pull request's newer push cancels its older run. Every other run has a group
+# of its own, so a push to main is never cancelled or superseded by the next.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  linux:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: build/goose-v*
+          key: goose-${{ runner.os }}-${{ hashFiles('scripts/goose.sh') }}
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake libssl-dev openssl ca-certificates
+      # A pull request gets only the tests in test/; the rest runs on main.
+      - if: github.event_name == 'pull_request'
+        run: python3 test/run_tests.py
+      - if: github.event_name != 'pull_request'
+        run: scripts/test.sh
+      - if: github.event_name != 'pull_request'
+        run: GOOSE_TLS_SERVER=openssl GOOSE_HOME=$HOME/.goose-openssl scripts/test.sh
+
+  macos:
+    if: github.event_name != 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: build/goose-v*
+          key: goose-${{ runner.os }}-${{ hashFiles('scripts/goose.sh') }}
+      # openssl@3 to build against; openssl, OpenSSL 4, for the openssl command.
+      - run: brew install cmake openssl@3 openssl
+      - run: scripts/test.sh
+      - run: GOOSE_TLS_SERVER=openssl GOOSE_HOME=$HOME/.goose-openssl scripts/test.sh
+
+  # The test programs' sockets are POSIX only, so Windows runs what
+  # docs/development.md, "Windows", says passes there: the golden tests and the
+  # crypto checks, without test-handshake.sh.
+  windows:
+    if: github.event_name != 'pull_request'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      # Check out the files as committed, with LF, as on the other runners.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: build/goose-v*
+          key: goose-${{ runner.os }}-${{ hashFiles('scripts/goose.sh') }}
+      - run: |
+          vcpkg install openssl:x64-windows
+          root=$(cygpath -u "$VCPKG_INSTALLATION_ROOT")/installed/x64-windows
+          echo "$(cygpath -w "$root/bin")" >> "$GITHUB_PATH"
+          echo "OPENSSL_ROOT_DIR=$(cygpath -m "$root")" >> "$GITHUB_ENV"
+      - run: |
+          python test/run_tests.py
+          scripts/test-crypto.sh
+      - run: |
+          export GOOSE_TLS_SERVER=openssl GOOSE_HOME=$HOME/.goose-openssl
+          python test/run_tests.py
+          scripts/test-crypto.sh

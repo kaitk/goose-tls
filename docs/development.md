@@ -205,3 +205,24 @@ the commands in a script and run it with `MSYS_NO_PATHCONV=1 wsl.exe -e sh SCRIP
 Run the repository's scripts by path: `. scripts/goose.sh` inside `sh -c` takes the
 root from `$0` and downloads the compiler into the parent directory's `build/`
 (2026-10-22).
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on GitHub Actions. On a push to `main`, nightly, and by
+manual dispatch (`gh workflow run CI`), it runs `scripts/test.sh` in both server builds
+([The server](#the-server)) on Ubuntu 26.04, against the system's OpenSSL from
+`libssl-dev`, and on macOS 26 (arm64), against Homebrew's `openssl@3` with the
+`openssl` formula's command. On Windows Server 2025, in Git Bash, it runs what passes
+there ([Windows](#windows)), in both builds: `test/run_tests.py` and
+`scripts/test-crypto.sh`, against vcpkg's `openssl:x64-windows`, with the `openssl`
+command the runner has; `scripts/test-handshake.sh` needs the test programs' POSIX
+sockets. A pull request gets only `test/run_tests.py` on Linux. The runners fetch Goose
+through `scripts/goose.sh`, and cache it under a key made from that script's hash, so
+moving the pin needs no change to the workflow. The Windows runner checks out with
+`core.autocrlf` off, so the files are as committed. tlsfuzzer and the sanitizer run
+stay local (2026-12-10).
+
+Every push to `main` gets a complete run of its own: only a pull request's runs share a
+concurrency group, where a newer push cancels the older run. One group for `main`
+would leave a single run pending behind the running one and cancel it when the next
+push came, so quick pushes would leave commits with no result (2026-12-10).
