@@ -1260,6 +1260,7 @@ fn s_quic_accept(ctx: i64, dcid: const u8[:], params: const u8[:]) -> i64 {
 // handshake. Data at a level the handshake isn't reading fails it with
 // unexpected_message (RFC 9001, section 4.1.3).
 fn s_quic_crypto(id: i64, level: i64, data: const u8[:]) -> i64 {
+    guard id != 0 else { return FAILED; }
     g_clear_errors();
     var st = ServerState { .. };
     load(id, st);
@@ -1279,6 +1280,7 @@ fn s_quic_crypto(id: i64, level: i64, data: const u8[:]) -> i64 {
 }
 
 fn s_quic_alert(id: i64) -> i64 {
+    guard id != 0 else { return 0; }
     var st = ServerState { .. };
     load(id, st);
     return st.quic_alert;

@@ -1219,7 +1219,7 @@ uint8_t tlsg_quic_keys(int64_t h, int64_t level, int64_t d, int64_t s) {
    kept: a read key alone would pass for both here and in rotate. */
 uint8_t tlsg_quic_next(int64_t h) {
     gconn *c = CONN(h);
-    if (!c->q || !c->q->level[QK_APP].rd.aead) return 0;
+    if (!c || !c->q || !c->q->level[QK_APP].rd.aead) return 0;
     qlevel *cur = &c->q->level[QK_APP], *next = &c->q->level[QK_NEXT];
     if (next->rd.aead) return 1;
     const suite_t *s = cur->suite;
@@ -1242,7 +1242,7 @@ uint8_t tlsg_quic_next(int64_t h) {
    keys become the previous phase's, for reading late packets only. */
 uint8_t tlsg_quic_rotate(int64_t h) {
     gconn *c = CONN(h);
-    if (!c->q || !c->q->level[QK_NEXT].rd.aead) return 0;
+    if (!c || !c->q || !c->q->level[QK_NEXT].rd.aead) return 0;
     qlevel *cur = &c->q->level[QK_APP], *next = &c->q->level[QK_NEXT], *prev = &c->q->level[QK_PREV];
     qkey_clear(&prev->rd);
     qkey_clear(&prev->wr);
