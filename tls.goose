@@ -356,30 +356,39 @@ fn quic_accept(ctx: Context, dcid: const u8[:], params: const u8[:]) -> Conn {
 // and advances it: 0 once it is done, WANT_INPUT, HELLO (as handshake
 // returns it), or FAILED, when quic_alert gives the alert for the
 // CONNECTION_CLOSE, 0x100 plus it. After HELLO, call it again with no data.
-fn quic_crypto(c: Conn, level: i64, data: const u8[:]) -> i64 { s_quic_crypto(c.id, level, data) }
+fn quic_crypto(c: Conn, level: i64, data: const u8[:]) -> i64 {
+    guard ours(c.id) else { return FAILED; }
+    return s_quic_crypto(c.id, level, data);
+}
 
 // Moves the next handshake message the server sends onto out, for CRYPTO
 // frames: its level, or -1 when none waits. Take until -1 after each
 // quic_crypto.
-fn quic_take(c: Conn, out: u8[>..]&) -> i64 { g_quic_take(c.id, out) }
+fn quic_take(c: Conn, out: u8[>..]&) -> i64 {
+    guard ours(c.id) else { return -1; }
+    return g_quic_take(c.id, out);
+}
 
 // The alert a FAILED handshake ended with.
-fn quic_alert(c: Conn) -> i64 { s_quic_alert(c.id) }
+fn quic_alert(c: Conn) -> i64 {
+    guard ours(c.id) else { return 0; }
+    return s_quic_alert(c.id);
+}
 
 // The client's transport parameters, encoded, once its ClientHello is in.
 fn quic_peer_params(c: Conn) -> u8[>..] {
     var s: u8[>..] = [];
-    g_quic_params(c.id, 1, s);
+    if ours(c.id) { g_quic_params(c.id, 1, s); }
     return s;
 }
 
 // Whether there are keys to read packets of key with: Initial's until
 // quic_drop, Handshake's and 1-RTT's once the handshake has made them.
-fn quic_has(c: Conn, key: i64) -> bool { g_quic_has(c.id, key, false) }
+fn quic_has(c: Conn, key: i64) -> bool { ours(c.id) && g_quic_has(c.id, key, false) }
 
 // Whether there are keys to seal packets of key with: 1-RTT's come once the
 // server's flight is out, before the client's Finished gives those to read.
-fn quic_can_seal(c: Conn, key: i64) -> bool { g_quic_has(c.id, key, true) }
+fn quic_can_seal(c: Conn, key: i64) -> bool { ours(c.id) && g_quic_has(c.id, key, true) }
 
 // Seals a packet in place under key's write keys (RFC 9001, sections 5.3 and
 // 5.4). pkt is the whole packet: hdr_len bytes of header, which end in the
@@ -387,7 +396,7 @@ fn quic_can_seal(c: Conn, key: i64) -> bool { g_quic_has(c.id, key, true) }
 // The packet number and payload together are at least 4 bytes, which padding
 // makes up.
 fn quic_seal(c: Conn, key: i64, pkt: u8[:], hdr_len: i64, pn_len: i64, pn: i64) -> bool {
-    g_quic_seal(c.id, key, pkt, hdr_len, pn_len, pn) == 0
+    ours(c.id) && g_quic_seal(c.id, key, pkt, hdr_len, pn_len, pn) == 0
 }
 
 // Removes header protection in place from a received packet, all of pkt,
@@ -395,7 +404,8 @@ fn quic_seal(c: Conn, key: i64, pkt: u8[:], hdr_len: i64, pn_len: i64, pn: i64) 
 // the packet number's length and the key phase; or -1 when the packet is
 // too short to sample or key has no keys.
 fn quic_unprotect(c: Conn, key: i64, pkt: u8[:], pn_at: i64) -> i64 {
-    g_quic_unprotect(c.id, key, pkt, pn_at)
+    guard ours(c.id) else { return -1; }
+    return g_quic_unprotect(c.id, key, pkt, pn_at);
 }
 
 // Opens a packet in place once its header protection is off: hdr_len bytes
@@ -403,20 +413,23 @@ fn quic_unprotect(c: Conn, key: i64, pkt: u8[:], pn_at: i64) -> i64 {
 // keys and the full packet number pn. The payload's length, from hdr_len,
 // or -1 when it doesn't authenticate.
 fn quic_open(c: Conn, key: i64, pkt: u8[:], hdr_len: i64, pn: i64) -> i64 {
-    g_quic_open(c.id, key, pkt, hdr_len, pn)
+    guard ours(c.id) else { return -1; }
+    return g_quic_open(c.id, key, pkt, hdr_len, pn);
 }
 
 // Makes the next key phase's keys each way, QUIC_NEXT, unless they are there
 // (RFC 9001, section 6).
-fn quic_next(c: Conn) -> bool { g_quic_next(c.id) }
+fn quic_next(c: Conn) -> bool { ours(c.id) && g_quic_next(c.id) }
 
 // Moves to the next phase: QUIC_NEXT's keys become QUIC_APP's, and QUIC_APP's
 // read keys QUIC_PREV's.
-fn quic_rotate(c: Conn) -> bool { g_quic_rotate(c.id) }
+fn quic_rotate(c: Conn) -> bool { ours(c.id) && g_quic_rotate(c.id) }
 
 // Discards key's keys: Initial's and Handshake's once the handshake no
 // longer needs them, and QUIC_PREV's once late packets stop.
-fn quic_drop(c: Conn, key: i64) { g_quic_drop(c.id, key); }
+fn quic_drop(c: Conn, key: i64) {
+    if ours(c.id) { g_quic_drop(c.id, key); }
+}
 
 // The version once the handshake is done, "TLSv1.3"; "" before.
 fn version(c: Conn) -> u8[>..] {
