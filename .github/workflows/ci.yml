@@ -75,10 +75,12 @@ jobs:
           key: goose-${{ runner.os }}-${{ hashFiles('scripts/goose.sh') }}
       # vcpkg builds OpenSSL from source; its checkout's commit fixes the version.
       - id: vcpkg
-        run: echo "commit=$(git -C "$VCPKG_INSTALLATION_ROOT" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "commit=$(git -C "$VCPKG_INSTALLATION_ROOT" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "installed=$(cygpath -m "$VCPKG_INSTALLATION_ROOT")/installed" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v6
         with:
-          path: ${{ env.VCPKG_INSTALLATION_ROOT }}/installed
+          path: ${{ steps.vcpkg.outputs.installed }}
           key: vcpkg-openssl-x64-windows-${{ steps.vcpkg.outputs.commit }}
       - run: |
           vcpkg install openssl:x64-windows
