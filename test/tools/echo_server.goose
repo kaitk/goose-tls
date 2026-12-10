@@ -33,7 +33,7 @@ extern fn net_accept(fd: i64) -> i64;
 extern fn net_recv(fd: i64, buf: u8[:]) -> i64;
 extern fn net_send(fd: i64, data: const u8[:]) -> i64;
 extern fn net_close(fd: i64);
-extern "tlsg_ticket_clock" fn ticket_clock(seconds: i64);
+extern fn ticket_clock(seconds: i64) = "tlsg_ticket_clock";
 
 // Sends everything the connection has waiting.
 fn flush(c: tls::Conn, fd: i64, out: u8[:]) {

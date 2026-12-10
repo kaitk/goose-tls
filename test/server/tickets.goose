@@ -7,8 +7,8 @@ import std;
 import tls from "../../";
 import check from "../";
 
-extern "tlsg_ks_set" fn ks_set(id: i64, slot: i64, value: const u8[:]) -> bool;
-extern "tlsg_ticket_clock" fn ticket_clock(seconds: i64);
+extern fn ks_set(id: i64, slot: i64, value: const u8[:]) -> bool = "tlsg_ks_set";
+extern fn ticket_clock(seconds: i64) = "tlsg_ticket_clock";
 
 let CRT = embed_file("../certs/server.crt");
 let KEY = embed_file("../certs/server.key");
