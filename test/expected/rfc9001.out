@@ -17,8 +17,11 @@ no 1-RTT keys to read yet: ok
 CRYPTO data at the wrong level: -3
   its alert, unexpected_message: 10
 the server's Initial: ok
+  and twice at once: ok
+  but not past the buffer's end: ok
 Initial keys dropped: ok
 the ChaCha20 short header packet: ok
+  and through quic_seal_all: ok
 a 1-RTT round trip: ok
 the next phase's keys: ok
   seal what the current keys don't open: ok

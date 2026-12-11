@@ -399,6 +399,18 @@ fn quic_seal(c: Conn, key: i64, pkt: u8[:], hdr_len: i64, pn_len: i64, pn: i64) 
     ours(c.id) && g_quic_seal(c.id, key, pkt, hdr_len, pn_len, pn) == 0
 }
 
+// A packet for quic_seal_all, laid out as quic_seal takes one: len bytes
+// from at, the tag's 16 among them, of which the first hdr_len are its
+// header, ending in the packet number pn's pn_len bytes; to seal under key.
+struct QuicPacket { at: i64 = 0, len: i64 = 0, hdr_len: i64 = 0, pn_len: i64 = 0, pn: i64 = 0, key: i64 = 0 }
+
+// Seals each of pkts in place in buf, as quic_seal seals one, in one call,
+// which makes their header protection masks together. False when one
+// doesn't seal; which did is then unknown, so none should go.
+fn quic_seal_all(c: Conn, buf: u8[:], pkts: const QuicPacket[:]) -> bool {
+    ours(c.id) && g_quic_seal_all(c.id, buf, pkts) == 0
+}
+
 // Removes header protection in place from a received packet, all of pkt,
 // whose packet number starts at pn_at: its first byte, unmasked, which gives
 // the packet number's length and the key phase; or -1 when the packet is
