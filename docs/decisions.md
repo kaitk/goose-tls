@@ -236,6 +236,9 @@ Agreed 2026-10-22 pending spike 02, which passed the same day; released in `v0.0
   branch where the server sends, reads, or installs keys, not a second handshake.
   Packet protection is libcrypto's AES-GCM and ChaCha20-Poly1305, with AES-ECB or
   ChaCha20 for header protection, in place in the program's buffer, a packet a call.
+  An experiment (2026-12-11, branch `enkidu-tls`) adds `quic_seal_all`, a flush's
+  packets in one call with their AES header protection masks in one ECB call: on
+  static-h3 the 16-byte ECB call a packet was 0.9% of the server's cycles.
   Rejected: OpenSSL 3.5's QUIC TLS API under ngtcp2, which would run libssl's handshake
   beside this one, and need OpenSSL 3.5 where the package needs 3.0; and an AES-GCM of
   the package's own, as viltrum runs after mbedtls's handshake, until a measurement

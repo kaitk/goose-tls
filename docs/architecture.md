@@ -195,8 +195,10 @@ server has no such mode: `tls::quic_accept` fails with it.
 3. The keys are each level's, from the handshake's secrets with QUIC's labels (`quic
    key`, `quic iv`, `quic hp`), and stay in C. `tls::quic_unprotect(c, key, pkt,
    pn_at)` removes header protection in place and `tls::quic_open` opens the payload;
-   `tls::quic_seal` seals a packet and applies header protection. AES-GCM's header
-   protection is AES-ECB of a sample, ChaCha20-Poly1305's ChaCha20.
+   `tls::quic_seal` seals a packet and applies header protection, and
+   `tls::quic_seal_all(c, buf, pkts)` seals many in one call, such as a flush's.
+   AES-GCM's header protection is AES-ECB of a sample, which `quic_seal_all` makes for
+   a run of packets in one call; ChaCha20-Poly1305's is ChaCha20, a call a packet.
 4. A key update (section 6): `tls::quic_next(c)` makes the next phase's keys from the
    current secrets with `quic ku`, which the program tries a packet with when its key
    phase bit flips; `tls::quic_rotate(c)` makes them current and keeps the old read
