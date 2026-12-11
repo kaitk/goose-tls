@@ -78,7 +78,7 @@ these calls can't avoid. What remains:
 - Sealing a flush's packets in one call, with their header protection masks in one
   AES-ECB call. This changes the API and goose-http's `h3_seal`, and task 008 chose one
   packet a call.
-- An AES-GCM of the shim's own, which the [decisions](../docs/decisions.md#quic) reject
+- An AES-GCM of the shim's own, which the [decisions](../../docs/decisions.md#quic) reject
   until a measurement shows libcrypto's is the cost.
 
 ## Acceptance criteria
