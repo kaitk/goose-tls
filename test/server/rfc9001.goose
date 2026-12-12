@@ -2,8 +2,9 @@
 // client's Initial packet opens under the Initial keys from its connection
 // ID (A.2), and its ClientHello starts the handshake, which answers at the
 // Initial and Handshake levels; the server's Initial seals byte for byte
-// (A.3); and so does the ChaCha20-Poly1305 short header packet (A.5). Then a
-// key update, each way through one connection.
+// (A.3), also twice through one quic_seal_all; and so does the
+// ChaCha20-Poly1305 short header packet (A.5). Then a key update, each way
+// through one connection.
 import std;
 import tls from "../../";
 import check from "../";
@@ -175,7 +176,19 @@ fn main() {
     var s = unhex(SERVER_HEADER);
     s.append(unhex(SERVER_PAYLOAD));
     s.resize(s.len + 16, 0);
+    var two: u8[>..] = [];
+    two.append(s);
+    two.append(s);
     check::that("the server's Initial", tls::quic_seal(c, tls::QUIC_INITIAL, s, 20, 2, 1) && s == unhex(SERVER_INITIAL));
+    // Twice in one buffer, through one quic_seal_all.
+    let n = s.len;
+    let pkts = [tls::QuicPacket { at: 0, len: n, hdr_len: 20, pn_len: 2, pn: 1, key: tls::QUIC_INITIAL },
+                tls::QuicPacket { at: n, len: n, hdr_len: 20, pn_len: 2, pn: 1, key: tls::QUIC_INITIAL }];
+    check::that("  and twice at once", tls::quic_seal_all(c, two, pkts) && two[..n] == s && two[n..] == s);
+    let past = [tls::QuicPacket { at: 1, len: n, hdr_len: 20, pn_len: 2, pn: 1, key: tls::QUIC_INITIAL }];
+    check::that("  but not past the buffer's end", !tls::quic_seal_all(c, s, past));
+    let short = [tls::QuicPacket { at: 0, len: 37, hdr_len: 20, pn_len: 2, pn: 1, key: tls::QUIC_INITIAL }];
+    check::that("  nor too short to sample", !tls::quic_seal_all(c, s, short));
     tls::quic_drop(c, tls::QUIC_INITIAL);
     check::that("Initial keys dropped", !tls::quic_has(c, tls::QUIC_INITIAL));
     tls::free(c);
@@ -190,8 +203,12 @@ fn main() {
     assert(tls::g_quic_keys(k.id, tls::QL_APP, tls::DIR_READ, tls::S_SERVER_AP));
     var p = unhex("42 00 bf f4 01");
     p.resize(p.len + 16, 0);
+    var q: u8[>..] = [];
+    q.append(p);
     check::that("the ChaCha20 short header packet", tls::quic_seal(k, tls::QUIC_APP, p, 4, 3, 654360564) &&
                 p == unhex(CHACHA_PACKET));
+    let one = [tls::QuicPacket { at: 0, len: q.len, hdr_len: 4, pn_len: 3, pn: 654360564, key: tls::QUIC_APP }];
+    check::that("  and through quic_seal_all", tls::quic_seal_all(k, q, one) && q == unhex(CHACHA_PACKET));
 
     // A key update: packets of the old phase still open as QUIC_PREV once
     // the new phase is current.

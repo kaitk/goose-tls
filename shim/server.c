@@ -1332,6 +1332,72 @@ int64_t tlsg_quic_seal(int64_t h, int64_t key, tls_buf pkt, int64_t hdr_len, int
     return 0;
 }
 
+/* tls.goose's QuicPacket, and a slice of them. */
+#pragma pack(push, 1)
+typedef struct { int64_t at, len, hdr_len, pn_len, pn, key; } qpacket;
+typedef struct { const qpacket *data; int64_t len; } qpackets;
+#pragma pack(pop)
+
+/* The packets whose AES header protection masks one ECB call makes. */
+#define MASK_RUN 64
+
+/* Encrypts packet k's payload in place in buf and appends its tag, as
+   tlsg_quic_seal does before header protection. */
+static int seal_packet(gconn *c, tls_buf buf, const qpacket *k) {
+    qlevel *l = level_of(c, k->key), *hl = hp_level_of(c, k->key);
+    if (k->at < 0 || k->at > buf.len || k->len > buf.len - k->at || !l || !hl || !l->wr.aead || !hl->hp_wr ||
+        k->pn_len < 1 || k->pn_len > 4 || k->hdr_len < 1 + k->pn_len || k->len < k->hdr_len + 16 ||
+        k->hdr_len - k->pn_len + 4 + 16 > k->len)
+        return 0;
+    uint8_t *p = buf.data + k->at, iv[12];
+    int64_t n = k->len - k->hdr_len - 16;
+    quic_nonce(&l->wr, (uint64_t)k->pn, iv);
+    int a = 0, f = 0;
+    return EVP_CipherInit_ex2(l->wr.aead, NULL, NULL, iv, 1, NULL) == 1 &&
+           EVP_EncryptUpdate(l->wr.aead, NULL, &a, p, (int)k->hdr_len) == 1 &&
+           (n == 0 || EVP_EncryptUpdate(l->wr.aead, p + k->hdr_len, &a, p + k->hdr_len, (int)n) == 1) &&
+           EVP_EncryptFinal_ex(l->wr.aead, p + k->hdr_len + n, &f) == 1 &&
+           EVP_CIPHER_CTX_ctrl(l->wr.aead, EVP_CTRL_AEAD_GET_TAG, 16, p + k->hdr_len + n) == 1;
+}
+
+/* Seals each packet in place in buf, as tlsg_quic_seal seals one; then
+   makes the masks of a run of packets under the same header protection key
+   in one call, for AES, whose masks need no more than its samples. 0, or -1
+   when a packet doesn't fit or fails, and then buf holds some sealed and
+   some not. */
+int64_t tlsg_quic_seal_all(int64_t h, tls_buf buf, qpackets pkts) {
+    gconn *c = CONN(h);
+    if (pkts.len < 0) return -1;
+    for (int64_t i = 0; i < pkts.len; i++)
+        if (!seal_packet(c, buf, &pkts.data[i])) return -1;
+    uint8_t masks[MASK_RUN * 16];
+    for (int64_t i = 0; i < pkts.len;) {
+        qlevel *hl = hp_level_of(c, pkts.data[i].key);
+        int64_t j = i;
+        while (j < pkts.len && j - i < MASK_RUN && hp_level_of(c, pkts.data[j].key) == hl) j++;
+        for (int64_t m = i; m < j; m++) {
+            const qpacket *k = &pkts.data[m];
+            uint8_t *sample = buf.data + k->at + k->hdr_len - k->pn_len + 4;
+            if (hl->suite->code == 0x1303) {
+                if (!hp_mask(hl->suite, hl->hp_wr, hl->hp_wr_key, sample, masks + 16 * (m - i))) return -1;
+            } else {
+                memcpy(masks + 16 * (m - i), sample, 16);
+            }
+        }
+        int n = 0;
+        if (hl->suite->code != 0x1303 && EVP_EncryptUpdate(hl->hp_wr, masks, &n, masks, (int)(16 * (j - i))) != 1)
+            return -1;
+        for (int64_t m = i; m < j; m++) {
+            const qpacket *k = &pkts.data[m];
+            uint8_t *p = buf.data + k->at, *mask = masks + 16 * (m - i);
+            p[0] ^= mask[0] & ((p[0] & 0x80) ? 0x0f : 0x1f);
+            for (int64_t b = 0; b < k->pn_len; b++) p[k->hdr_len - k->pn_len + b] ^= mask[1 + b];
+        }
+        i = j;
+    }
+    return 0;
+}
+
 /* Removes header protection in place from a received packet, all of pkt,
    whose packet number starts at pn_at (section 5.4.2): the first byte as
    it was sent, from which Goose reads the packet number's length and the
