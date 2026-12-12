@@ -241,3 +241,12 @@ Agreed 2026-10-22 pending spike 02, which passed the same day; released in `v0.0
   the package's own, as viltrum runs after mbedtls's handshake, until a measurement
   shows libcrypto's is the cost: viltrum's gain was measured against mbedtls's GCM,
   not libcrypto's.
+- **A flush's packets also seal in one call (2026-12-12, task 010).** A second public
+  sealing call, `quic_seal_all`, was approved on 2026-12-12 if it beat the spread, and
+  released in `v0.0.9`: it seals each packet in place, as `quic_seal` does, and makes
+  the AES header protection masks of up to 64 packets in one ECB call. On goose-http's
+  static-h3 it cuts 8.2% of user cycles a request and adds 6.2% requests a second.
+  `quic_seal` stays for a program that seals one packet at a time. Rejected: sealing
+  from pieces of another buffer, so that a program needn't copy a stream's bytes into
+  its datagram. It added about 4 K user instructions a request on static-h3, the AEAD's
+  extra calls costing more than the copy, with no change in cycles or rate.
