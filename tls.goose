@@ -399,6 +399,36 @@ fn quic_seal(c: Conn, key: i64, pkt: u8[:], hdr_len: i64, pn_len: i64, pn: i64) 
     ours(c.id) && g_quic_seal(c.id, key, pkt, hdr_len, pn_len, pn) == 0
 }
 
+// A packet for quic_seal_all, laid out in its buffer as quic_seal takes one:
+// len bytes from at, the tag's 16 among them, of which the first hdr_len are
+// its header, ending in the packet number pn's pn_len bytes; to seal under
+// key. Its payload is the buffer's but for its pieces, the next pieces of
+// quic_seal_all's.
+struct QuicPacket {
+    at: i64 = 0,
+    len: i64 = 0,
+    hdr_len: i64 = 0,
+    pn_len: i64 = 0,
+    pn: i64 = 0,
+    key: i64 = 0,
+    pieces: i64 = 0,
+}
+
+// Payload bytes that quic_seal_all reads from its src rather than its
+// buffer: len of them from src[from..], sealed into the buffer at at.
+struct QuicPiece { at: i64 = 0, from: i64 = 0, len: i64 = 0 }
+
+// Seals each of pkts in buf, as quic_seal seals one, in one call, which
+// makes their header protection masks together. A packet's pieces come in
+// order within its payload, and pkts take all of pieces. A piece's bytes are
+// in src, which they may share with buf only at the very place they're
+// sealed to. False when one doesn't seal; which did is then unknown, so
+// none should go.
+fn quic_seal_all(c: Conn, buf: u8[:], src: const u8[:], pkts: const QuicPacket[:], pieces: const QuicPiece[:])
+    -> bool {
+    ours(c.id) && g_quic_seal_all(c.id, buf, src, pkts, pieces) == 0
+}
+
 // Removes header protection in place from a received packet, all of pkt,
 // whose packet number starts at pn_at: its first byte, unmasked, which gives
 // the packet number's length and the key phase; or -1 when the packet is

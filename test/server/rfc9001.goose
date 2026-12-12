@@ -2,8 +2,9 @@
 // client's Initial packet opens under the Initial keys from its connection
 // ID (A.2), and its ClientHello starts the handshake, which answers at the
 // Initial and Handshake levels; the server's Initial seals byte for byte
-// (A.3); and so does the ChaCha20-Poly1305 short header packet (A.5). Then a
-// key update, each way through one connection.
+// (A.3), also through quic_seal_all, in place and from another buffer; and
+// so does the ChaCha20-Poly1305 short header packet (A.5). Then a key
+// update, each way through one connection.
 import std;
 import tls from "../../";
 import check from "../";
@@ -175,7 +176,38 @@ fn main() {
     var s = unhex(SERVER_HEADER);
     s.append(unhex(SERVER_PAYLOAD));
     s.resize(s.len + 16, 0);
+    var two: u8[>..] = [];
+    two.append(s);
+    two.append(s);
     check::that("the server's Initial", tls::quic_seal(c, tls::QUIC_INITIAL, s, 20, 2, 1) && s == unhex(SERVER_INITIAL));
+    // Twice in one buffer, through one quic_seal_all.
+    let n = s.len;
+    let pkts = [tls::QuicPacket { at: 0, len: n, hdr_len: 20, pn_len: 2, pn: 1, key: tls::QUIC_INITIAL },
+                tls::QuicPacket { at: n, len: n, hdr_len: 20, pn_len: 2, pn: 1, key: tls::QUIC_INITIAL }];
+    let none: tls::QuicPiece[>..] = [];
+    check::that("  and twice at once", tls::quic_seal_all(c, two, "", pkts, none) && two[..n] == s && two[n..] == s);
+    // Out of place: the payload from src but for bytes 40 to 60 of it,
+    // which are in place.
+    let payload = unhex(SERVER_PAYLOAD);
+    var src: u8[>..] = [];
+    src.append("ab");
+    src.append(payload);
+    var out = unhex(SERVER_HEADER);
+    out.resize(n, 0);
+    out[60..80].move_from(payload[40..60]);
+    let one = [tls::QuicPacket { at: 0, len: n, hdr_len: 20, pn_len: 2, pn: 1, key: tls::QUIC_INITIAL, pieces: 2 }];
+    let pieces = [tls::QuicPiece { at: 20, from: 2, len: 40 },
+                  tls::QuicPiece { at: 80, from: 62, len: payload.len - 60 }];
+    check::that("  and from pieces of another buffer", tls::quic_seal_all(c, out, src, one, pieces) && out == s);
+    let past = [tls::QuicPacket { at: 1, len: n, hdr_len: 20, pn_len: 2, pn: 1, key: tls::QUIC_INITIAL }];
+    check::that("  but not past the buffer's end", !tls::quic_seal_all(c, s, "", past, none));
+    let swapped = [pieces[1], pieces[0]];
+    check::that("  nor from pieces out of order", !tls::quic_seal_all(c, out, src, one, swapped));
+    let long = [tls::QuicPiece { at: 20, from: 2, len: payload.len + 1 }];
+    let one_piece = [tls::QuicPacket { at: 0, len: n, hdr_len: 20, pn_len: 2, pn: 1, key: tls::QUIC_INITIAL,
+                                       pieces: 1 }];
+    check::that("  nor from a piece past the payload", !tls::quic_seal_all(c, out, src, one_piece, long));
+    check::that("  nor with pieces left over", !tls::quic_seal_all(c, out, src, pkts[..1], pieces));
     tls::quic_drop(c, tls::QUIC_INITIAL);
     check::that("Initial keys dropped", !tls::quic_has(c, tls::QUIC_INITIAL));
     tls::free(c);
@@ -190,8 +222,16 @@ fn main() {
     assert(tls::g_quic_keys(k.id, tls::QL_APP, tls::DIR_READ, tls::S_SERVER_AP));
     var p = unhex("42 00 bf f4 01");
     p.resize(p.len + 16, 0);
+    var q = unhex("42 00 bf f4 00");
+    q.resize(q.len + 16, 0);
     check::that("the ChaCha20 short header packet", tls::quic_seal(k, tls::QUIC_APP, p, 4, 3, 654360564) &&
                 p == unhex(CHACHA_PACKET));
+    // Its PING from another buffer.
+    let ping_pkt = [tls::QuicPacket { at: 0, len: q.len, hdr_len: 4, pn_len: 3, pn: 654360564, key: tls::QUIC_APP,
+                                      pieces: 1 }];
+    let ping_piece = [tls::QuicPiece { at: 4, from: 0, len: 1 }];
+    check::that("  and through quic_seal_all, from a piece", tls::quic_seal_all(k, q, "\x01", ping_pkt, ping_piece) &&
+                q == unhex(CHACHA_PACKET));
 
     // A key update: packets of the old phase still open as QUIC_PREV once
     // the new phase is current.

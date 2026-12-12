@@ -81,6 +81,8 @@ extern fn g_quic_params_set(id: i64, which: i64, params: const u8[:]) -> bool = 
 extern fn g_quic_params(id: i64, which: i64, out: u8[>..]&) = "tlsg_quic_params";
 extern fn g_quic_take(id: i64, out: u8[>..]&) -> i64 = "tlsg_quic_take";
 extern fn g_quic_seal(id: i64, key: i64, pkt: u8[:], hdr_len: i64, pn_len: i64, pn: i64) -> i64 = "tlsg_quic_seal";
+extern fn g_quic_seal_all(id: i64, buf: u8[:], src: const u8[:], pkts: const QuicPacket[:],
+                          pieces: const QuicPiece[:]) -> i64 = "tlsg_quic_seal_all";
 extern fn g_quic_unprotect(id: i64, key: i64, pkt: u8[:], pn_at: i64) -> i64 = "tlsg_quic_unprotect";
 extern fn g_quic_open(id: i64, key: i64, pkt: u8[:], hdr_len: i64, pn: i64) -> i64 = "tlsg_quic_open";
 extern fn g_quic_next(id: i64) -> bool = "tlsg_quic_next";
