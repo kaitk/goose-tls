@@ -40,6 +40,7 @@ extern fn g_in_peek(id: i64, at: i64, out: u8[:]) -> i64 = "tlsg_in_peek";
 extern fn g_in_skip(id: i64, n: i64) = "tlsg_in_skip";
 extern fn g_pending(id: i64) -> i64 = "tlsg_pending";
 extern fn g_drain(id: i64, buf: u8[:]) -> i64 = "tlsg_drain";
+extern fn g_drain_to(id: i64, out: u8[>..]&) = "tlsg_drain_to";
 extern fn g_out_put(id: i64, data: const u8[:]) -> bool = "tlsg_out_put";
 extern fn g_plain_read(id: i64, buf: u8[:]) -> i64 = "tlsg_plain_read";
 extern fn g_plain_pop(id: i64, n: i64, buf: u8[:]) -> i64 = "tlsg_plain_pop";
@@ -71,6 +72,7 @@ extern fn g_random(out: u8[:]) -> bool = "tlsg_random";
 extern fn g_rec_keys(id: i64, dir: i64, slot: i64) -> bool = "tlsg_rec_keys";
 extern fn g_rec_update(id: i64, dir: i64) -> bool = "tlsg_rec_update";
 extern fn g_seal(id: i64, kind: i64, data: const u8[:]) -> i64 = "tlsg_rec_seal";
+extern fn g_seal_to(id: i64, kind: i64, data: const u8[:], out: u8[>..]&) -> i64 = "tlsg_rec_seal_to";
 extern fn g_open(id: i64, len: i64) -> i64 = "tlsg_rec_open";
 extern fn g_seq(id: i64, dir: i64) -> i64 = "tlsg_rec_seq";
 extern fn g_quic_begin(id: i64) -> bool = "tlsg_quic_begin";
@@ -1197,16 +1199,23 @@ fn s_read(id: i64, buf: u8[:]) -> i64 {
     return r;
 }
 
-fn s_write(id: i64, data: const u8[:]) -> i64 {
-    g_clear_errors();
-    var st = ServerState { .. };
-    load(id, st);
+// Whether application data may be sealed: 0, or the status write returns.
+fn writable(st: const ServerState&) -> i64 {
     guard st.phase != PH_FAILED else { return FAILED; }
     guard st.phase == PH_OPEN else { return WANT_INPUT; }
     guard !st.closed else {
         g_fail(R_PROTOCOL_IS_SHUTDOWN, "");
         return FAILED;
     }
+    return 0;
+}
+
+fn s_write(id: i64, data: const u8[:]) -> i64 {
+    g_clear_errors();
+    var st = ServerState { .. };
+    load(id, st);
+    let w = writable(st);
+    guard w == 0 else { return w; }
     var at = 0;
     var r = data.len;
     while at < data.len {
@@ -1222,6 +1231,39 @@ fn s_write(id: i64, data: const u8[:]) -> i64 {
         at += n;
     }
     store(id, st);
+    return r;
+}
+
+// s_write with the records appended to out, after the bytes waiting for
+// drain. A KeyUpdate or an alert that sealing queues moves to out as it
+// comes, so out keeps the order they're sent in.
+fn s_seal(id: i64, data: const u8[:], out: u8[>..]&) -> i64 {
+    g_drain_to(id, out);
+    guard data.len > 0 else { return 0; }
+    g_clear_errors();
+    var st = ServerState { .. };
+    load(id, st);
+    let w = writable(st);
+    guard w == 0 else { return w; }
+    var at = 0;
+    var r = data.len;
+    while at < data.len {
+        if st.suite != 0x1303 && g_seq(id, DIR_WRITE) >= AES_GCM_RECORDS {
+            if !update_keys(id, st) {
+                r = fail(id, st, ALERT_INTERNAL_ERROR, R_INTERNAL, "KeyUpdate");
+                break;
+            }
+            g_drain_to(id, out);
+        }
+        let n = min(16384, data.len - at);
+        if g_seal_to(id, CT_DATA, data[at..at + n], out) < 0 {
+            r = fail(id, st, ALERT_INTERNAL_ERROR, R_INTERNAL, "sealing");
+            break;
+        }
+        at += n;
+    }
+    store(id, st);
+    if r < 0 { g_drain_to(id, out); }
     return r;
 }
 

@@ -510,6 +510,14 @@ int64_t tlsg_drain(int64_t h, tls_buf buf) {
     return (int64_t)n;
 }
 
+/* Appends to out all the bytes waiting for drain. */
+void tlsg_drain_to(int64_t h, gs_rref out) {
+    gconn *c = CONN(h);
+    if (!c || !c->out.len) return;
+    gs_bld_append(out, c->out.p + c->out.off, (int64_t)c->out.len);
+    q_free(&c->out);
+}
+
 /* Appends bytes the server sends as they are: a plaintext record. */
 uint8_t tlsg_out_put(int64_t h, tls_bytes data) {
     return data.len >= 0 && q_put(&CONN(h)->out, data.data, (size_t)data.len);
@@ -1003,16 +1011,15 @@ static void nonce(const direction *d, uint8_t out[12]) {
     for (int i = 0; i < 8; i++) out[11 - i] ^= (uint8_t)(d->seq >> (8 * i));
 }
 
-/* Encrypts data as one record of the inner type kind and appends it: the
-   direction's sequence number after it, or -1. data is at most 2^14 bytes,
-   which Goose checks. */
-int64_t tlsg_rec_seal(int64_t h, int64_t kind, tls_bytes data) {
-    gconn *c = CONN(h);
+static int seal_ok(gconn *c, tls_bytes data) {
+    return c->wr.c && data.len >= 0 && data.len <= 16384 && c->wr.seq != UINT64_MAX;
+}
+
+/* Encrypts data as one record of the inner type kind into p, which has room
+   for its 5 + data.len + 17 bytes; 0 when OpenSSL fails. */
+static int seal_record(gconn *c, int64_t kind, tls_bytes data, uint8_t *p) {
     direction *d = &c->wr;
-    if (!d->c || data.len < 0 || data.len > 16384 || d->seq == UINT64_MAX) return -1;
     size_t n = (size_t)data.len, len = n + 1 + 16;
-    uint8_t *p = q_room(&c->out, 5 + len);
-    if (!p) return -1;
     p[0] = 23, p[1] = 3, p[2] = 3, p[3] = (uint8_t)(len >> 8), p[4] = (uint8_t)len;
     uint8_t iv[12], type = (uint8_t)kind;
     nonce(d, iv);
@@ -1023,10 +1030,33 @@ int64_t tlsg_rec_seal(int64_t h, int64_t kind, tls_bytes data) {
              EVP_EncryptUpdate(d->c, p + 5 + n, &b, &type, 1) == 1 &&
              EVP_EncryptFinal_ex(d->c, p + 5 + n + 1, &f) == 1 &&
              EVP_CIPHER_CTX_ctrl(d->c, EVP_CTRL_AEAD_GET_TAG, 16, p + 5 + n + 1) == 1;
-    if (!ok) return -1;
-    c->out.len += 5 + len;
-    d->seq++;
-    return (int64_t)d->seq;
+    if (ok) d->seq++;
+    return ok;
+}
+
+/* Encrypts data as one record of the inner type kind and appends it to the
+   bytes waiting for drain: the direction's sequence number after it, or -1.
+   data is at most 2^14 bytes, which Goose checks. */
+int64_t tlsg_rec_seal(int64_t h, int64_t kind, tls_bytes data) {
+    gconn *c = CONN(h);
+    if (!seal_ok(c, data)) return -1;
+    size_t size = 5 + (size_t)data.len + 17;
+    uint8_t *p = q_room(&c->out, size);
+    if (!p || !seal_record(c, kind, data, p)) return -1;
+    c->out.len += size;
+    return (int64_t)c->wr.seq;
+}
+
+/* tlsg_rec_seal, but appending the record to out rather than to the bytes
+   waiting for drain: the AEAD writes it at out's top (goose.h). */
+int64_t tlsg_rec_seal_to(int64_t h, int64_t kind, tls_bytes data, gs_rref out) {
+    gconn *c = CONN(h);
+    if (!seal_ok(c, data)) return -1;
+    int64_t size = 5 + data.len + 17;
+    if (!seal_record(c, kind, data, out.stk->top)) return -1;
+    out.stk->top += size;
+    out.hdr->len += size;
+    return (int64_t)c->wr.seq;
 }
 
 /* Decrypts, in place, the record at the front of the bytes fed, whose

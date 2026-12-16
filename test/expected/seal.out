@@ -1,0 +1,22 @@
+server context: ok
+client context: ok
+before the handshake: seal WANT_INPUT, appended 0
+handshake: 0
+  client: 0
+a write: 5
+  waits: 27
+seal: 40000
+  what out held stays first: ok
+  nothing waits: 0
+  appended: the write's record, then three: 40093
+  the client reads the write, then the data: ok
+  then WANT_INPUT
+seal of nothing: 0
+  appended: 0
+the client's seal: 18
+  the server reads it: ok
+shutdown: 0
+seal of nothing after it: 0
+  appended close_notify: 24
+  the client reads CLOSED
+seal after shutdown: FAILED, appended 0

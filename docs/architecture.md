@@ -93,6 +93,12 @@ For each chunk the socket gives:
    returns 0; `tls::pending(c)` says how many wait. Drain after every step that can
    produce output: the handshake's flights, records, session tickets, and alerts.
 
+`tls::seal(c, data, out)` does steps 4 and 5 in one, into the program's own buffer: it
+appends what waits to be sent, then `data` encrypted. The Goose server encrypts each
+record straight into `out`, so a response's bytes skip the queue and the copy out of it,
+and a KeyUpdate or alert that sealing makes moves into `out` in its place among the
+records. With no data, it drains everything into `out`.
+
 To close, `tls::shutdown(c)` queues close_notify, which the program drains and sends
 before closing the socket. After `tls::FAILED`, drain too, since an alert may be waiting,
 then close; `tls::error_text()` says what failed, in OpenSSL's words: the Goose server

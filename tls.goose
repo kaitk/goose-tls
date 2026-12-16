@@ -314,6 +314,26 @@ fn write(c: Conn, data: const u8[:]) -> i64 {
     return write_c(c.id, data);
 }
 
+// write and drain in one: appends to out the bytes waiting to be sent, then
+// data encrypted, as write returns, so that out ends with every byte waiting.
+// The Goose server encrypts the records straight into out, where write and
+// drain would copy them through the connection; with no data, it's a drain
+// of everything into out.
+fn seal(c: Conn, data: const u8[:], out: u8[>..]&) -> i64 {
+    if ours(c.id) { return s_seal(c.id, data, out); }
+    let r = if data.len > 0 { write_c(c.id, data) } else { 0 };
+    loop {
+        let p = pending_c(c.id);
+        guard p > 0 else { break; }
+        let end = out.len;
+        out.resize(end + p, 0);
+        let n = drain_c(c.id, out[end..]);
+        out.resize(end + max(n, 0), 0);
+        guard n > 0 else { break; }
+    }
+    return r;
+}
+
 // Queues close_notify for drain: 0, or FAILED.
 fn shutdown(c: Conn) -> i64 {
     if ours(c.id) { return s_shutdown(c.id); }

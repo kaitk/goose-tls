@@ -116,6 +116,7 @@ All of it is in `tls.goose`, in the `tls` namespace.
 | `read(c, buf) -> i64` | Plaintext into `buf`: its length, or `WANT_INPUT`, `CLOSED`, `FAILED` |
 | `write(c, data) -> i64` | Encrypts all of `data`: its length, or `WANT_INPUT` before the handshake, `FAILED` |
 | `drain(c, buf) -> i64` | Copies bytes to send into `buf`, and returns how many; 0 when none wait |
+| `seal(c, data, out) -> i64` | `write` and `drain` in one: appends to `out` the bytes waiting, then `data` encrypted, and returns as `write` does; the Goose server encrypts straight into `out` |
 | `pending(c) -> i64` | How many bytes wait for `drain` |
 | `shutdown(c) -> i64` | Queues close_notify for `drain`: 0, or `FAILED` |
 | `alpn(c)`, `version(c)`, `cipher(c)`, `group(c)` | The negotiated protocol, version, suite, and key exchange group; "" before the handshake |

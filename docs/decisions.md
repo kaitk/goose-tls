@@ -159,6 +159,23 @@ with its reason and the trade-off that matters.
   record layers (14 KB), the client's ML-KEM key share, kept until the connection is
   freed (6 KB), and during the handshake a 21.8 KB message buffer and an 8 KB
   buffering BIO.
+- **A program may take the records in its own buffer (2026-12-16).** `tls::seal(c, data,
+  out)` appends to `out` what waits to be sent, then `data` sealed: the Goose server's
+  AEAD reads the plaintext and writes each record at `out`'s top, so a response's
+  records skip the to-send queue, its growth to the size of the response, and the copy
+  out of it. A KeyUpdate or an alert that sealing makes goes through the queue and
+  into `out` at once, so `out` keeps the order the bytes are sent in. libssl's
+  connections seal through `write` and `drain`, inside the call. `write` and `drain`
+  stay, for a program that sends from a fixed buffer. Measured on goose-http's io_uring
+  loop, which seals each flush into one buffer it sends, serving HttpArena's static-h2
+  over TLS (h2load, 256 connections, 32 streams each; 8 workers on a Ryzen 7 5800X3D,
+  WSL 2, kernel 6.18; 3 runs each, alternated): 4.1% fewer user instructions a request
+  (61.6 K against 64.2 K) and 9% fewer user cycles, with the kernel's share and the
+  memory unchanged, and requests a second within the runs' spread. Rejected: sealing in
+  place in the program's plaintext buffer, which needs room for each record's 5-byte
+  header and 17 bytes of type and tag, so either the HTTP/2 writer leaves gaps at
+  record boundaries or the plaintext moves, a copy again; and lending the program the
+  queue's buffer, which Goose can't take from C.
 
 ## Task 007's server
 
