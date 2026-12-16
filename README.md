@@ -61,7 +61,7 @@ OpenSSL's headers and libraries installed ([development](docs/development.md#ope
 
 ```goose
 import std;
-import tls from "github.com/kaitk/goose-tls@v0.0.9";
+import tls from "github.com/kaitk/goose-tls@v0.0.10";
 
 fn main() {
     let ctx, ok = tls::server_files("server.crt", "server.key", ["h2", "http/1.1"]);
@@ -87,10 +87,11 @@ fn main() {
 goose build server.goose
 ```
 
-The tag `v0.0.9` has every feature above and the performance figures, and builds with
+The tag `v0.0.10` has every feature above and the performance figures, and builds with
 Goose `v2026.6`; QUIC's mode came in `v0.0.6`, `v0.0.8` fixes its key update and its
-calls on a failed `quic_accept`'s connection, and `v0.0.9` adds `quic_seal_all`, which
-seals a flush's packets in one call. `v0.0.4` replaced libssl's server with the Goose
+calls on a failed `quic_accept`'s connection, `v0.0.9` adds `quic_seal_all`, which
+seals a flush's packets in one call, and `v0.0.10` adds `seal`, which seals records
+straight into the caller's buffer. `v0.0.4` replaced libssl's server with the Goose
 server and removed kTLS's calls; `v0.0.3` is the last release with both.
 
 `test/tools/echo_server.goose` is a whole server, and `test/tools/client.goose` a whole
