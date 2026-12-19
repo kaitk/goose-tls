@@ -19,6 +19,9 @@ step() {
     echo "== $*"
 }
 
+step "goose format --check"
+"$GOOSE" format --check "$root"
+
 for f in "$root"/tls.goose "$root"/test/tools/*.goose; do
     step "check ${f#"$root"/}"
     "$GOOSE" check "$f"

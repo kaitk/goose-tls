@@ -113,6 +113,9 @@ is a mode of the Goose server only ([decisions](decisions.md#quic), 2026-12-10).
 
 ## Tests
 
+`scripts/test.sh` first runs `goose format --check`, which lists the files not in the
+standard layout; `goose format .` rewrites them.
+
 `scripts/test.sh` runs everything:
 
 - The typecheck of each program under `test/tools/`.
