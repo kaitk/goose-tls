@@ -24,7 +24,7 @@ fn status(n: i64) -> const u8[:] {
 // Drains everything waiting and describes it: its length and first record's
 // header.
 fn drained(c: tls::Conn) -> u8[>..] {
-    var all: u8[>..] = [];
+    var all: u8[>..]  = [];
     var buf: u8[1000] = [0; 1000];
     loop {
         let n = tls::drain(c, buf);

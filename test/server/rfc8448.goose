@@ -125,7 +125,7 @@ let PSK = """
 let SERVER_AP_SECRET = """
     a1 1a f9 f0 55 31 f8 56 ad 47 11 6b 45 a9 50 32 82 04 b4 f4 4b fb 6b 3a 4b 4f 1f 3f cb 63 16 43
     """;
-let CLIENT_ALERT_RECORD ="17 03 03 00 13 c9 87 27 60 65 56 66 b7 4d 7f f1 15 3e fd 6d b6 d0 b0 e3";
+let CLIENT_ALERT_RECORD = "17 03 03 00 13 c9 87 27 60 65 56 66 b7 4d 7f f1 15 3e fd 6d b6 d0 b0 e3";
 let SERVER_ALERT_RECORD = "17 03 03 00 13 b5 8f d6 71 66 eb f5 99 d2 47 20 cf be 7e fa 7a 88 64 a9";
 
 fn nibble(c: u8) -> u8 {
@@ -134,7 +134,7 @@ fn nibble(c: u8) -> u8 {
 
 // Bytes from hex, skipping spaces and line breaks.
 fn unhex(s: const u8[:]) -> u8[>..] {
-    var out: u8[>..] = [];
+    var out:    u8[>..] = [];
     var digits: u8[>..] = [];
     for c in s {
         if c != ' ' && c != '\n' && c != '\r' { digits.push(c); }
@@ -156,7 +156,7 @@ fn records(b: const u8[:]) -> i64 {
 
 // Everything waiting for drain.
 fn drained(c: tls::Conn) -> u8[>..] {
-    var all: u8[>..] = [];
+    var all: u8[>..]  = [];
     var buf: u8[4096] = [0; 4096];
     loop {
         let n = tls::drain(c, buf);
@@ -194,7 +194,7 @@ fn main() {
     check::that("the resumption master secret", secret == unhex(RESUMPTION_MASTER));
     // A ticket with the trace's nonce holds the trace's PSK.
     var ticket: u8[>..] = [];
-    var sni: u8[>..] = [];
+    var sni:    u8[>..] = [];
     check::that("a ticket", tls::g_ticket_issue(id, tls::S_RESUMPTION, "\x00\x00", 0, ticket));
     check::that("  opens", tls::g_ticket_open(id, ticket, tls::S_PSK, sni).suite == 0x1301);
     var psk: u8[>..] = [];

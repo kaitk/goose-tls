@@ -58,8 +58,8 @@ fn main() {
 
     var other_crt: u8[>..] = [];
     var other_pem: u8[>..] = [];
-    var acme_crt: u8[>..] = [];
-    var acme_pem: u8[>..] = [];
+    var acme_crt:  u8[>..] = [];
+    var acme_pem:  u8[>..] = [];
     check::run() {
         let k = tls::key_generate(tls::P256);
         other_crt = tls::self_signed(k, ["other.test"], 1);

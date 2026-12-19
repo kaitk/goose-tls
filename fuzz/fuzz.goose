@@ -120,9 +120,9 @@ export fn fuzz_open(data: const u8[:]) -> i64 {
     var server = tls::Conn { .. };
     var client = tls::Conn { .. };
     known_pair(server, client, (data[0] & 1) != 0);
-    var wire: u8[>..] = [];
-    var out: u8[20000] = [0; 20000];
-    var plain: u8[512] = [0; 512];
+    var wire:  u8[>..]   = [];
+    var out:   u8[20000] = [0; 20000];
+    var plain: u8[512]   = [0; 512];
     var at = 1;
     var status = 0;
     while at + 3 <= data.len && status != tls::FAILED && status != tls::CLOSED {

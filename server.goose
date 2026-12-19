@@ -207,25 +207,25 @@ struct ServerState {
     // HELLO was returned, and the program may call use_context.
     paused: bool,
     // The pause is over, or the context doesn't choose.
-    chosen: bool,
+    chosen:   bool,
     ccs_sent: bool,
     ccs_seen: bool,
     // The handshake resumed a session from a ticket.
     resumed: bool,
     // The server's records are encrypted from here on.
-    sealing: bool,
-    skip: i64,
-    skip_left: i64,
+    sealing:     bool,
+    skip:        i64,
+    skip_left:   i64,
     peer_closed: bool,
-    closed: bool,
-    updates: i64,
+    closed:      bool,
+    updates:     i64,
     update_owed: bool,
-    empties: i64,
-    warnings: i64,
+    empties:     i64,
+    warnings:    i64,
     // The ClientHello's records so far: where the next starts in the bytes
     // fed, the message's bytes in them, its length once known, and its
     // first four bytes.
-    scan_at: i64,
+    scan_at:   i64,
     scan_have: i64,
     scan_need: i64,
     scan_head: u8[..4],
@@ -235,9 +235,9 @@ struct ServerState {
     // A QUIC connection (RFC 9001): handshake messages without records, at
     // the level each belongs to, and on failure the alert its
     // CONNECTION_CLOSE carries rather than one sent.
-    quic: bool,
+    quic:       bool,
     quic_alert: i64,
-    last: u8,
+    last:       u8,
 }
 
 // Fills st, a ServerState { .. }, from C: through a reference, since a
@@ -1118,8 +1118,8 @@ fn handshake_messages(id: i64, st: ServerState&) -> i64 {
 fn issue_tickets(id: i64, st: ServerState&) {
     let count = if st.resumed { 1 } else { 2 };
     for i in count {
-        var nonce: u8[1] = [i as! u8];
-        var add: u8[4] = [0; 4];
+        var nonce:  u8[1]   = [i as! u8];
+        var add:    u8[4]   = [0; 4];
         var ticket: u8[>..] = [];
         guard g_random(add) else { break; }
         let age_add = (add[0] as i64) << 24 | (add[1] as i64) << 16 | (add[2] as i64) << 8 | add[3];

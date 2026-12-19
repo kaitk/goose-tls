@@ -118,7 +118,7 @@ fn nibble(c: u8) -> u8 {
 
 // Bytes from hex, skipping spaces and line breaks.
 fn unhex(s: const u8[:]) -> u8[>..] {
-    var out: u8[>..] = [];
+    var out:    u8[>..] = [];
     var digits: u8[>..] = [];
     for c in s {
         if c != ' ' && c != '\n' && c != '\r' { digits.push(c); }
@@ -129,7 +129,7 @@ fn unhex(s: const u8[:]) -> u8[>..] {
 
 // Everything waiting for drain.
 fn drained(c: tls::Conn) -> u8[>..] {
-    var all: u8[>..] = [];
+    var all: u8[>..]  = [];
     var buf: u8[4096] = [0; 4096];
     loop {
         let n = tls::drain(c, buf);

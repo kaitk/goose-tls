@@ -28,7 +28,7 @@ fn refused(label: const u8[:], failed: tls::Error[], reason: const u8[:]) {
 
 fn main() {
     var pem: u8[>..] = [];
-    var xy: u8[>..] = [];
+    var xy:  u8[>..] = [];
     check::run() {
         let k = tls::key_generate(tls::P256);
         pem = tls::key_pem(k);

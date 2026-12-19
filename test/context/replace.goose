@@ -41,7 +41,7 @@ fn main() {
     open(cctx, old, c1, s1);
     check::that("  it has the old certificate", tls::peer_certificate(c1) == CRT);
 
-    let new, nok = tls::server(new_crt, new_key,["http/1.1"]);
+    let new, nok = tls::server(new_crt, new_key, ["http/1.1"]);
     check::that("new context", nok);
     tls::free(old);
     print("the old context freed; a connection from the new one:");

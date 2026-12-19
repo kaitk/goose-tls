@@ -125,10 +125,10 @@ fn choose(c: tls::Conn) {
 fn serve(ctx: tls::Context, fd: i64, http: bool) {
     let c = tls::accept(ctx);
     guard tls::ok(c) else { print("accept failed: ", tls::error_text()); return; }
-    var buf: u8[16384] = [0; 16384];
-    var out: u8[16384] = [0; 16384];
+    var buf:   u8[16384] = [0; 16384];
+    var out:   u8[16384] = [0; 16384];
     var plain: u8[16384] = [0; 16384];
-    var req: u8[>..] = [];
+    var req:   u8[>..]   = [];
     var shaken = false;
     var done = false;
     while !done {
@@ -205,9 +205,9 @@ fn main() {
         exit(1);
     }
     if opt == "choose" {
-        var pem: u8[>..] = [];
+        var pem:       u8[>..] = [];
         var other_crt: u8[>..] = [];
-        var acme_crt: u8[>..] = [];
+        var acme_crt:  u8[>..] = [];
         let failed = tls::run() {
             let k = tls::key_generate(tls::P256);
             pem = tls::key_pem(k);

@@ -13,7 +13,7 @@ let KEY = embed_file("../certs/server.key");
 // that ended the reading in status.
 fn receive(c: tls::Conn, bytes: const u8[:], status: i64&) -> u8[>..] {
     tls::feed(c, bytes);
-    var got: u8[>..] = [];
+    var got: u8[>..]  = [];
     var buf: u8[4096] = [0; 4096];
     loop {
         let n = tls::read(c, buf);
