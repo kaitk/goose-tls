@@ -151,9 +151,9 @@ The test programs' sockets are POSIX only. The client's check of a public server
 OpenSSL's trust store filled: the `ca-certificates` package on Debian and Ubuntu, and
 Homebrew's `ca-certificates`, which its `openssl@3` depends on, on macOS.
 
-Two `goose build`s at once can fail in the package's shared CMake build
-([findings](goose-findings.md)), so `test/run_tests.py` runs one build at a time and
-the test programs in parallel.
+`test/run_tests.py` runs one build at a time and the test programs in parallel: before
+Goose `v2026.4`, which builds a package's shared CMake build under a lock, two `goose
+build`s at once could fail there.
 
 `scripts/test-sanitizers.sh` builds the tests under `test/<area>/` with clang's ASan and
 UBSan, against the OpenSSL that CMake found for the package. On macOS it uses Apple

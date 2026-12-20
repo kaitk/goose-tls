@@ -12,49 +12,6 @@ its expected work puts it, and delete an entry once the pin has its fix: git kee
 
 ## Bugs
 
-### Two builds of a CMake package at once can fail
-
-Found on `v2026.2` (`3ee3871`), 2026-10-19; still in `dcc2747`. Not reported yet.
-
-Two `goose build`s that run at once, for two programs importing the same package with a
-`cmake_target`, share the package's CMake build directory under `~/.goose/build/pkg/`,
-and one or both can fail:
-
-- From a cold cache, both configure it. Five runs out of five failed on macOS.
-- Once it is built, each build still rewrites `goose_linkprobe.c` and
-  `goose_symbols.c` there (`src/native.h`), so each recompiles and relinks the probe,
-  and one can link the object the other is writing. With Make, on Ubuntu 24.04 in
-  Docker, 3 of 40 builds failed, four at a time from a warm cache, with `undefined
-  reference to 'main'` or `file not recognized` linking `goose_linkprobe`. On macOS,
-  also with Make, `test/run_tests.py`'s parallel builds hadn't failed.
-
-From a cold cache:
-
-```sh
-mkdir lib a b
-printf 'cmake_minimum_required(VERSION 3.20)\nproject(lib C)\nadd_library(lib_c STATIC one.c)\n' > lib/CMakeLists.txt
-echo 'int one(void) { return 1; }' > lib/one.c
-echo 'cmake_target = "lib_c";' > lib/lib.build
-printf 'namespace lib;\nextern fn one() -> i32;\n' > lib/lib.goose
-for d in a b; do
-    printf 'import std;\nimport lib from "../lib";\nfn main() { print(lib::one()); }\n' > $d/$d.goose
-done
-goose build -o a/a a/a.goose & goose build -o b/b b/b.goose; wait
-```
-
-```
-configuring the package lib with CMake failed (exit 1):
-CMake Error at .../CMakeDetermineSystem.cmake:231 (configure_file):
-  No such file or directory
-```
-
-From a warm cache, build `a` once, then build `a`, `b`, and two more like them at once,
-ten times.
-
-Writing the two files only when their contents change, and a lock on the package's
-build directory while it builds, would fix it. Workaround: `test/run_tests.py` runs one
-`goose build` at a time, and the test programs in parallel.
-
 ### A typed library function that can fail breaks every program that imports it
 
 Found on `v2026.2` (`3ee3871`), 2026-10-19. Not reported yet; goose-sqlite records the
