@@ -242,6 +242,21 @@ Agreed 2026-10-22 pending spike 02, which passed the same day; released in `v0.0
   client that offers no ALPN still connects, with none. The trade-off: a client that
   offers only protocols the server lacks can no longer connect; HttpArena's clients
   offer what the server speaks.
+- **The key exchange stays libcrypto's, as called now (2026-12-21).** It is most of a
+  handshake's CPU: about 100 µs of OpenSSL 3.5.5's X25519 (keygen 31.7 µs, derive 27.8)
+  and ML-KEM-768 (import 13.4, encapsulate 27.1), measured per call on a Ryzen 7 5800X3D,
+  against 163 µs for a whole full handshake measured in memory. wrk's reconnects through
+  Waddle's proxy resumed with X25519MLKEM768, so they pay it too. The rest of the shim's
+  work is small: about 26 HMACs at 0.26 µs, 3 random draws besides the key's at 0.4, 5
+  transcript hashes at 0.1, and about 0.7 µs to seal and open a ticket.
+
+  Rejected: an X25519 key pair through OpenSSL's faster ladder, a private key imported
+  with a placeholder public key and then derived against the base point. It saves
+  2.6 µs, 1.6% of the full handshake, but relies on libcrypto importing a mismatched
+  pair. Rejected too: re-keying HMAC less (0.13 µs a repeat, about 4 repeats), fewer
+  random draws (0.4 µs each), and reusing the server's X25519 share across connections,
+  which RFC 9846 forbids. The trade-off: the large saving left is in faster X25519 and
+  ML-KEM, such as a newer OpenSSL or another provider, not in the shim.
 
 ## QUIC
 
