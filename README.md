@@ -107,6 +107,8 @@ All of it is in `tls.goose`, in the `tls` namespace.
 | `server_files(chain_path, key_path, protocols) -> Context, bool` | The same, from PEM files |
 | `client(protocols) -> Context, bool` | A client context that trusts OpenSSL's store of certificate authorities |
 | `client_trusting(ca, protocols) -> Context, bool` | A client context that trusts only the certificates in `ca`, PEM text |
+| `covers(ctx, host) -> bool` | Whether a server context's leaf certificate names `host`, a DNS name or an IP address, never by its subject's common name |
+| `not_after(ctx) -> i64` | The leaf certificate's expiry, in Unix seconds; 0 for a client context or one it can't read |
 | `share(ctx) -> Context` | Another reference to the context, for a thread that frees its own |
 | `accept(ctx) -> Conn` | A server connection, before its handshake |
 | `connect(ctx, host) -> Conn` | A client connection to `host`, which the server's certificate must name |
@@ -175,7 +177,8 @@ test/certs/          a self-signed RSA-2048 pair for the tests, valid until 2125
 test/hellos/         ClientHellos recorded from openssl s_client 4.0.3, offering TLS 1.2
                      only and TLS 1.3, each with ALPN h2 and http/1.1
 test/tools/          the scripts' programs: a server and a client with sockets of their
-                     own (net.c), and crypto_files, which writes keys and certificates
+                     own (net.c); crypto_files, which writes keys and certificates;
+                     and covers, which reads a certificate's names and expiry
 scripts/             goose.sh, and the test scripts
 spikes/              the measurements behind the server's design
 docs/                architecture, decisions, development setup, Goose findings

@@ -608,6 +608,16 @@ uint8_t tls_use_groups(int64_t h, tls_bytes names) {
     return SSL_CTX_set1_groups_list(ctx, list) == 1;
 }
 
+/* A server context's leaf certificate, as DER; nothing for a client's. */
+void tls_ctx_leaf(int64_t h, gs_rref out) {
+    SSL_CTX *ctx = (SSL_CTX *)(intptr_t)h;
+    X509 *x = ctx ? SSL_CTX_get0_certificate(ctx) : NULL;
+    unsigned char *der = NULL;
+    int n = x ? i2d_X509(x, &der) : 0;
+    if (n > 0) gs_bld_append(out, der, n);
+    OPENSSL_free(der);
+}
+
 /* The peer's certificate, its leaf, as PEM, once the handshake has it. */
 void tls_peer_certificate(int64_t h, gs_rref out) {
     SSL *ssl = (SSL *)(intptr_t)h;

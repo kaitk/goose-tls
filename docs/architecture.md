@@ -68,6 +68,15 @@ context, accept from it, and free the old one. `test/context/replace.goose` show
 a connection from the old context keeps its certificate and goes on after the old
 context is freed, and the next connection gets the new one.
 
+Before it serves a new context, a program can check the certificate's leaf:
+`tls::covers(ctx, host)` says whether it names a host, by libcrypto's
+`X509_check_ip_asc` for an address in its standard form and `X509_check_host` for a
+DNS name: partial wildcards such as `f*.example.com` refused, and the subject's common
+name never counted; and `tls::not_after(ctx)` gives its expiry in Unix seconds, or 0
+when it can't be read. Each parses the leaf's DER
+again, from either server's context, so it is for a program's checks of a context it
+made, not for a handshake.
+
 ## The byte flow
 
 The program owns the socket and its event loop: epoll, io_uring, kqueue, or IOCP alike.

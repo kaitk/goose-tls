@@ -87,6 +87,9 @@ extern fn use_context_c(id: i64, ctx: i64) -> bool = "tls_use_context";
 extern fn server_name_c(id: i64, out: u8[>..]&) = "tls_server_name";
 extern fn offered_c(id: i64, out: u8[>..]&) = "tls_offered";
 extern fn peer_certificate_c(id: i64, out: u8[>..]&) = "tls_peer_certificate";
+extern fn ctx_leaf_c(ctx: i64, out: u8[>..]&) = "tls_ctx_leaf";
+extern fn cert_covers_c(der: const u8[:], host: const u8[:]) -> bool = "tls_cert_covers";
+extern fn cert_not_after_c(der: const u8[:]) -> i64 = "tls_cert_not_after";
 extern fn key_generate_c() -> i64 = "tls_key_generate";
 extern fn key_from_pem_c(pem: const u8[:]) -> i64 = "tls_key_from_pem";
 extern fn key_free_c(id: i64) = "tls_key_free";
@@ -183,6 +186,39 @@ fn server_files(chain_path: const u8[:], key_path: const u8[:], protocols: const
     guard read_file(key_path, key) else { return Context { .. }, false; }
     return server(chain, key, protocols);
 }
+
+// A server context's leaf certificate, as DER; empty for a client context.
+fn leaf(ctx: Context) -> u8[>..] {
+    var der: u8[>..] = [];
+    if !ours(ctx.id) {
+        ctx_leaf_c(ctx.id, der);
+        return der;
+    }
+    var chain: u8[>..] = [];
+    g_ctx_chain(ctx.id, chain);
+    var r = reader(chain);
+    der.append(vec24(chain, r));
+    return der;
+}
+
+// Whether the leaf certificate of ctx, a server context, names host, with one
+// trailing dot or none: an IPv4 address in dotted decimal or an IPv6 address,
+// written without brackets, must be one of its IP addresses, byte for byte
+// (127.1 and ::ffff:127.0.0.1 aren't 127.0.0.1, though a browser may read
+// them so); a DNS name, without case, one of its DNS names, where a wildcard
+// is a whole left-most label that covers one label, as in *.example.com, and
+// needs two labels after it. The subject's common name never counts, as
+// browsers have it. Stricter than connect, which takes no trailing dot and
+// falls back to the common name when the certificate has no DNS name. False
+// for a client context, and for a host that is empty, longer than 255 bytes,
+// starts with a dot, or holds a NUL. It parses the certificate each call: for
+// a program's checks of a context it made, not per connection.
+fn covers(ctx: Context, host: const u8[:]) -> bool { cert_covers_c(leaf(ctx), host) }
+
+// The leaf certificate's notAfter, the last second it is valid, in Unix
+// seconds; 0 for a client context or a time that can't be read, and also for
+// a notAfter of the epoch itself, 1970-01-01T00:00:00Z, long passed anyway.
+fn not_after(ctx: Context) -> i64 { cert_not_after_c(leaf(ctx)) }
 
 // A new server connection, before its handshake; check ok(c).
 fn accept(ctx: Context) -> Conn {

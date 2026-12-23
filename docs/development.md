@@ -140,7 +140,9 @@ formatting commit; GitHub reads the file by itself.
 - `scripts/test-crypto.sh`: builds `test/tools/crypto_files.goose`, which writes a key,
   a signature, a CSR, and certificates, from a key of its own and from one `openssl`
   made, and checks them with `openssl pkey`, `dgst -verify`, `req -verify`, `verify`,
-  `x509 -text`, and `asn1parse`.
+  `x509 -text`, and `asn1parse`. Then `test/tools/covers.goose` reads a certificate
+  that `openssl req -x509` made with IPv4 and IPv6 addresses, for `tls::covers` and
+  `tls::not_after`.
 
 The handshake tests need `openssl`, `curl`, and `perl` (for a time limit, since macOS has
 no `timeout`). macOS's `curl` uses LibreSSL, which speaks TLS 1.3 and ALPN, so it serves.

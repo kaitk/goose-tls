@@ -1,0 +1,49 @@
+the test pair's context: ok
+  covers "localhost": ok
+  covers "LocalHost": ok
+  covers "localhost.": ok
+  not "localhost..": ok
+  covers "127.0.0.1": ok
+  not "127.0.0.2": ok
+  covers "127.0.0.1.": ok
+  not "127.1": ok
+  not "2130706433": ok
+  not "::ffff:127.0.0.1": ok
+  not "::1": ok
+  not "a.localhost": ok
+  not "": ok
+  not ".": ok
+  not ".localhost": ok
+  not "localhost\0": ok
+  not "localhost\0.example.com": ok
+  not_after: 4946004743
+a context for *.example.com: ok
+  covers "a.example.com": ok
+  covers "A.Example.COM": ok
+  covers "a.example.com.": ok
+  not "example.com": ok
+  not "a.b.example.com": ok
+  not "foo.example.org": ok
+  not "example.com.example.org": ok
+  covers "*.example.com": ok
+  not "*.b.example.com": ok
+  not ".example.com": ok
+  not "a.com": ok
+  not_after is 30 days ahead: ok
+a context for 192.0.2.1: ok
+  not "192.0.2.1": ok
+  not "192.0.2.1.": ok
+  not "2001:db8::1": ok
+a context for leaf.example.com, then issuer.example.com: ok
+  covers "leaf.example.com": ok
+  not "issuer.example.com": ok
+  not_after is the leaf's, 30 days ahead: ok
+a context for aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd: ok
+  the name's length: 255
+  covers it: ok
+  not it with a trailing dot, 256 bytes: ok
+a client context: ok
+  not "localhost": ok
+  not_after: 0
+  not "localhost": ok
+  not_after, of no context: 0

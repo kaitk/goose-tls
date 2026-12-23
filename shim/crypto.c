@@ -2,8 +2,9 @@
    needs no C of its own (docs/architecture.md, "Keys and certificates"): an
    EC P-256 key, ES256 signatures in JWS's form, a CSR, and a
    self-signed certificate, with RFC 8737's acmeIdentifier extension for
-   TLS-ALPN-01. Written against OpenSSL 3.0's API with nothing deprecated, as
-   tls.c is.
+   TLS-ALPN-01; and what a server checks of its own certificate, the names it
+   covers and its expiry. Written against OpenSSL 3.0's API with nothing
+   deprecated, as tls.c is.
 
    A key's handle is the address of an EVP_PKEY, as an int64_t; 0 is none.
    Names come as a list in the ALPN list's wire format: each a length byte and
@@ -248,4 +249,52 @@ uint8_t tls_self_signed(int64_t h, tls_bytes names, int64_t days, tls_bytes acme
     X509_EXTENSION_free(san);
     X509_free(x);
     return (uint8_t)ok;
+}
+
+static X509 *cert_of(tls_bytes der) {
+    if (der.len <= 0 || der.len > INT32_MAX) return NULL;
+    const unsigned char *p = der.data;
+    return d2i_X509(NULL, &p, (long)der.len);
+}
+
+/* Whether the certificate in DER names host, one trailing dot dropped: an
+   IPv4 address in dotted decimal or an IPv6 address, without brackets, in its
+   IP addresses, or else a DNS name in its DNS names, without case, never in
+   its subject's common name. tls_connect checks a server as given, and falls
+   back to the common name when the certificate has no DNS name. */
+uint8_t tls_cert_covers(tls_bytes der, tls_bytes host) {
+    ERR_clear_error();
+    char name[256];
+    /* X509_check_host reads a name of length 0 to a NUL, drops one NUL at
+       the end, and takes a name that starts with a dot for any name under
+       it, so none of them may reach it. */
+    if (host.len <= 0 || host.len >= (int64_t)sizeof name || memchr(host.data, 0, (size_t)host.len) ||
+        host.data[0] == '.')
+        return 0;
+    size_t n = (size_t)host.len;
+    memcpy(name, host.data, n);
+    name[n] = 0;
+    X509 *x = cert_of(der);
+    if (!x) return 0;
+    if (name[n - 1] == '.') name[--n] = 0;
+    int r = X509_check_ip_asc(x, name, 0);
+    if (r == -2) {  /* not an address */
+        r = X509_check_host(x, name, n,
+                            X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS | X509_CHECK_FLAG_NEVER_CHECK_SUBJECT, NULL);
+    }
+    X509_free(x);
+    return r == 1;
+}
+
+/* The certificate's notAfter in Unix seconds; 0 when der isn't one or its
+   time can't be read, and also for a notAfter of the epoch itself. */
+int64_t tls_cert_not_after(tls_bytes der) {
+    ERR_clear_error();
+    X509 *x = cert_of(der);
+    ASN1_TIME *epoch = x ? ASN1_TIME_set(NULL, 0) : NULL;
+    int days = 0, secs = 0;
+    int ok = epoch && ASN1_TIME_diff(&days, &secs, epoch, X509_get0_notAfter(x)) == 1;
+    ASN1_TIME_free(epoch);
+    X509_free(x);
+    return ok ? (int64_t)days * 86400 + secs : 0;
 }

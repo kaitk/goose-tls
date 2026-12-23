@@ -176,6 +176,32 @@ with its reason and the trade-off that matters.
   header and 17 bytes of type and tag, so either the HTTP/2 writer leaves gaps at
   record boundaries or the plaintext moves, a copy again; and lending the program the
   queue's buffer, which Goose can't take from C.
+- **A program can check its own certificate's names and expiry (2026-12-23).**
+  `tls::covers(ctx, host)` and `tls::not_after(ctx)` read a server context's leaf, so
+  that a server can refuse a certificate that doesn't name its hosts, or warn of one
+  that has expired, before it serves it: Waddle's task 007 checks each pair at startup
+  and when its files are replaced. The checks are libcrypto's, `X509_check_ip_asc` and
+  `X509_check_host`, with `X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS` as `tls::connect` has
+  it, and also `X509_CHECK_FLAG_NEVER_CHECK_SUBJECT`: the server's clients are mostly
+  browsers, which ignore the subject's common name, so a certificate whose only name is
+  there covers nothing. One trailing dot is dropped, from an address too, as a server
+  matches a request's host, where `tls::connect` passes the name as given and libcrypto
+  refuses it. So `covers` is stricter than the client on the common name and looser on
+  the dot. An address matches only in dotted decimal or IPv6 text, byte for byte: not
+  `127.1`, `2130706433`, or `::ffff:127.0.0.1` for `127.0.0.1`, which a browser may
+  read as it; a server's config names its addresses in the standard form. A
+  host is refused before libcrypto sees it when it is empty, longer than 255 bytes,
+  holds a NUL, or starts with a dot, which `X509_check_host` would read as any name
+  under it. The shim takes the leaf's DER, which the Goose server's context keeps and
+  libssl's re-encodes, and parses it each call: no field in either context, and
+  nothing on a handshake's path. `not_after` returns 0 for no certificate or a time it
+  can't read, which a caller treats as an expiry it doesn't know; a notAfter of the
+  epoch itself reads as 0 too, and a sentinel apart from it wasn't worth a second
+  result for a time that has long passed. The certificate is
+  the program's own, not a peer's, so the calls get no fuzz target. Rejected: X.509
+  parsed in Goose, a parser of its own to fuzz for what libcrypto does; and the common
+  name counted as the client counts it, which would pass a certificate browsers
+  refuse.
 
 ## Task 007's server
 
