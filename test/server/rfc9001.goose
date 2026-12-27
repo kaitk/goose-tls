@@ -234,7 +234,8 @@ fn main() {
     check::that("a Retry's integrity tag", tls::quic_retry_tag(unhex(DCID), retry) && retry[head..] == unhex(RETRY_TAG));
     retry.resize(head, 0);
     check::that("  another for another connection ID", tls::quic_retry_tag("12345678", retry) && retry[head..] != unhex(RETRY_TAG));
-    check::that("  none for one too long", !tls::quic_retry_tag("123456789012345678901", retry));
+    retry.resize(head, 0);
+    check::that("  none for one too long", !tls::quic_retry_tag("123456789012345678901", retry) && retry == unhex(RETRY));
 
     // RFC 4231's test case 1, whose key is 20 bytes, zero-padded to 32, which
     // HMAC pads it with anyway: the first half of its SHA-256.
@@ -252,5 +253,5 @@ fn main() {
     key[31] = 1;
     check::that("  nor under another key", !tls::quic_token_ok(key, "Hi There", tag));
     check::that("  nor with a key of another length", !tls::quic_token_ok(key[..31], "Hi There", tag) &&
-                !tls::quic_token_tag(key[..31], "Hi There", tag));
+                !tls::quic_token_tag(key[..31], "Hi There", tag) && tag.len == 16);
 }

@@ -432,6 +432,13 @@ uint8_t tls_choose_enable(int64_t h) {
     return 1;
 }
 
+/* What the pause at the ClientHello keeps for a server's connection, or NULL.
+   A client's has none, and another thread may be making the indexes that only
+   server contexts need. */
+static hello_info *hello_of(SSL *ssl) {
+    return ssl && SSL_is_server(ssl) ? SSL_get_ex_data(ssl, hello_index) : NULL;
+}
+
 /* Sets the context a connection paused at its ClientHello resumes with: 1,
    or 0 when the connection isn't paused there. The connection holds a
    reference to it until the handshake resumes. */
@@ -439,7 +446,7 @@ uint8_t tls_use_context(int64_t h, int64_t ctx_h) {
     tls_clear_errors();
     SSL *ssl = (SSL *)(intptr_t)h;
     SSL_CTX *ctx = (SSL_CTX *)(intptr_t)ctx_h;
-    hello_info *h_info = ssl && hello_index >= 0 ? SSL_get_ex_data(ssl, hello_index) : NULL;
+    hello_info *h_info = hello_of(ssl);
     if (!h_info || h_info->resumed || !ctx) {
         ERR_raise_data(ERR_LIB_SSL, ERR_R_SHOULD_NOT_HAVE_BEEN_CALLED, "%s", "the connection isn't paused at its ClientHello");
         return 0;
@@ -457,7 +464,7 @@ int64_t tls_handshake(int64_t h);
    after it. Nothing for any other connection. */
 void tls_refuse(int64_t h) {
     SSL *ssl = (SSL *)(intptr_t)h;
-    hello_info *info = ssl && hello_index >= 0 ? SSL_get_ex_data(ssl, hello_index) : NULL;
+    hello_info *info = hello_of(ssl);
     if (!info || info->resumed) return;
     info->refused = 1;
     tls_handshake(h);
@@ -467,7 +474,7 @@ void tls_refuse(int64_t h) {
 void tls_server_name(int64_t h, gs_rref out) {
     SSL *ssl = (SSL *)(intptr_t)h;
     if (!ssl) return;
-    hello_info *info = hello_index >= 0 ? SSL_get_ex_data(ssl, hello_index) : NULL;
+    hello_info *info = hello_of(ssl);
     if (info) {
         gs_bld_append(out, info->name, (int64_t)info->name_len);
         return;
@@ -480,7 +487,7 @@ void tls_server_name(int64_t h, gs_rref out) {
    pause saw them; nothing for a context that doesn't pause. */
 void tls_offered(int64_t h, gs_rref out) {
     SSL *ssl = (SSL *)(intptr_t)h;
-    hello_info *info = ssl && hello_index >= 0 ? SSL_get_ex_data(ssl, hello_index) : NULL;
+    hello_info *info = hello_of(ssl);
     if (info) gs_bld_append(out, info->alpn, (int64_t)info->alpn_len);
 }
 
@@ -538,7 +545,7 @@ static int64_t status_of(SSL *ssl, int ret) {
                 ERR_raise_data(ERR_LIB_SSL, SSL_R_CERTIFICATE_VERIFY_FAILED, "%s",
                                X509_verify_cert_error_string(v));
         } else {
-            hello_info *info = hello_index >= 0 ? SSL_get_ex_data(ssl, hello_index) : NULL;
+            hello_info *info = hello_of(ssl);
             /* server.goose's REFUSED. */
             if (info && info->refused)
                 ERR_raise_data(ERR_LIB_SSL, SSL_R_TLSV1_UNRECOGNIZED_NAME, "%s",
