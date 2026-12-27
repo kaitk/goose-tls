@@ -336,3 +336,10 @@ Agreed 2026-10-22 pending spike 02, which passed the same day; released in `v0.0
   from pieces of another buffer, so that a program needn't copy a stream's bytes into
   its datagram. It added about 4 K user instructions a request on static-h3, the AEAD's
   extra calls costing more than the copy, with no change in cycles or rate.
+- **Retry's cryptography is here, and its tokens' layout the program's (2026-12-27).** A
+  server under a flood of Initials from spoofed addresses answers with a Retry, which
+  needs AES-128-GCM under the RFC's key, and a token that only it can have made. Three
+  calls cover both: the tag of a Retry, and making and checking a token's tag. What a
+  token holds and is valid for is the program's. The token is authenticated, not
+  encrypted: it holds nothing its client or the path doesn't know. Rejected: HMAC and
+  AES-GCM as general calls, which nothing else needs.

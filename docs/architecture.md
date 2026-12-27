@@ -262,6 +262,12 @@ server has no such mode: `tls::quic_accept` fails with it.
    keys as `QUIC_PREV` for late packets until `tls::quic_drop`. Header protection
    keys don't change.
 
+For address validation with Retry, which keeps no state and needs no connection,
+`tls::quic_retry_tag(odcid, pkt)` appends a Retry packet's integrity tag (section 5.8),
+and `tls::quic_token_tag(key, data, out)` and `tls::quic_token_ok(key, data, tag)` make
+and check, in constant time, the tag of a token the program lays out: HMAC-SHA256's
+first 16 bytes, under 32 random bytes that the program keeps.
+
 `tls::quic_has` and `tls::quic_can_seal` say whether a level has keys to read and to
 seal with: 1-RTT's sealing keys come with the server's flight, its reading keys only
 with the client's Finished. `test/server/rfc9001.goose` checks the packets of RFC 9001's

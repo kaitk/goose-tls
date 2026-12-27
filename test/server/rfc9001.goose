@@ -4,7 +4,8 @@
 // Initial and Handshake levels; the server's Initial seals byte for byte
 // (A.3), also twice through one quic_seal_all; and so does the
 // ChaCha20-Poly1305 short header packet (A.5). Then a key update, each way
-// through one connection.
+// through one connection. A Retry's integrity tag is the RFC's (A.4), and a
+// token's tag checks under its own key and data alone.
 import std;
 import tls from "../../";
 import check from "../";
@@ -95,6 +96,9 @@ let CHACHA_SECRET = """
     9a c3 12 a7 f8 77 46 8e be 69 42 27 48 ad 00 a1 54 43 f1 82 03 a0 7d 60 60 f6 88 f3 0f 21 63 2b
     """;
 let CHACHA_PACKET = "4c fe 41 89 65 5e 5c d5 5c 41 f6 90 80 57 5d 79 99 c2 5a 5b fb";
+
+let RETRY = "ff 00 00 00 01 00 08 f0 67 a5 50 2a 42 62 b5 74 6f 6b 65 6e";
+let RETRY_TAG = "04 a2 65 ba 2e ff 4d 82 90 58 fb 3f 0f 24 96 ba";
 
 fn nibble(c: u8) -> u8 {
     if c >= 'a' { c - 'a' + 10 } else { c - '0' }
@@ -224,4 +228,29 @@ fn main() {
     check::that("  and sealing in the new phase", opens(k, tls::QUIC_APP, ping(k, tls::QUIC_APP, 9), 9));
     tls::free(k);
     tls::free(ctx);
+
+    var retry = unhex(RETRY);
+    let head = retry.len;
+    check::that("a Retry's integrity tag", tls::quic_retry_tag(unhex(DCID), retry) && retry[head..] == unhex(RETRY_TAG));
+    retry.resize(head, 0);
+    check::that("  another for another connection ID", tls::quic_retry_tag("12345678", retry) && retry[head..] != unhex(RETRY_TAG));
+    check::that("  none for one too long", !tls::quic_retry_tag("123456789012345678901", retry));
+
+    // RFC 4231's test case 1, whose key is 20 bytes, zero-padded to 32, which
+    // HMAC pads it with anyway: the first half of its SHA-256.
+    var key = unhex("0b 0b 0b 0b 0b 0b 0b 0b 0b 0b 0b 0b 0b 0b 0b 0b 0b 0b 0b 0b");
+    key.resize(32, 0);
+    var tag: u8[>..] = [];
+    check::that("a token's tag", tls::quic_token_tag(key, "Hi There", tag) &&
+                tag == unhex("b0 34 4c 61 d8 db 38 53 5c a8 af ce af 0b f1 2b"));
+    check::that("  checks", tls::quic_token_ok(key, "Hi There", tag));
+    check::that("  not for other data", !tls::quic_token_ok(key, "Hi there", tag));
+    check::that("  nor cut short", !tls::quic_token_ok(key, "Hi There", tag[..15]));
+    tag[15] = tag[15] ^ 1;
+    check::that("  nor changed", !tls::quic_token_ok(key, "Hi There", tag));
+    tag[15] = tag[15] ^ 1;
+    key[31] = 1;
+    check::that("  nor under another key", !tls::quic_token_ok(key, "Hi There", tag));
+    check::that("  nor with a key of another length", !tls::quic_token_ok(key[..31], "Hi There", tag) &&
+                !tls::quic_token_tag(key[..31], "Hi There", tag));
 }

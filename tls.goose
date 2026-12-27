@@ -566,6 +566,28 @@ fn quic_drop(c: Conn, key: i64) {
     if ours(c.id) { g_quic_drop(c.id, key); }
 }
 
+// Appends to pkt, a whole Retry packet but for it, the Retry Integrity Tag
+// (RFC 9001, section 5.8), 16 bytes: odcid is the Destination Connection ID
+// of the Initial it answers.
+fn quic_retry_tag(odcid: const u8[:], pkt: u8[>..]&) -> bool {
+    pkt.resize(pkt.len + 16, 0);
+    return g_quic_retry_tag(odcid, pkt);
+}
+
+// Appends to out the 16-byte tag of data under key, 32 random bytes the
+// program keeps, for an address validation token (RFC 9000, section 8.1.4).
+// The program chooses what data holds: the token's own bytes, and what it is
+// valid for, such as the client's address.
+fn quic_token_tag(key: const u8[:], data: const u8[:], out: u8[>..]&) -> bool {
+    let at = out.len;
+    out.resize(at + 16, 0);
+    return g_quic_token_make(key, data, out[at..]);
+}
+
+// Whether tag is quic_token_tag's of data under key, compared in constant
+// time.
+fn quic_token_ok(key: const u8[:], data: const u8[:], tag: const u8[:]) -> bool { g_quic_token_check(key, data, tag) }
+
 // The version once the handshake is done, "TLSv1.3"; "" before.
 fn version(c: Conn) -> u8[>..] {
     var s: u8[>..] = [];

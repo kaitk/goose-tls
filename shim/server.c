@@ -1237,6 +1237,48 @@ uint8_t tlsg_quic_initial(int64_t h, tls_bytes dcid) {
     return (uint8_t)ok;
 }
 
+/* Retry's integrity tag (section 5.8): AES-128-GCM's over nothing, under the
+   RFC's own key and nonce, with odcid, its length first, and pkt up to its
+   last 16 bytes, which the tag fills, as the additional data. */
+uint8_t tlsg_quic_retry_tag(tls_bytes odcid, tls_bytes pkt) {
+    static const uint8_t key[16] = { 0xbe, 0x0c, 0x69, 0x0b, 0x9f, 0x66, 0x57, 0x5a,
+                                     0x1d, 0x76, 0x6b, 0x54, 0xe3, 0x68, 0xc8, 0x4e };
+    static const uint8_t nonce[12] = { 0x46, 0x15, 0x99, 0xd3, 0x5d, 0x63, 0x2b, 0xf2, 0x23, 0x98, 0x25, 0xbb };
+    if (!algs() || odcid.len < 0 || odcid.len > 20 || pkt.len < 16 || pkt.len > 65535) return 0;
+    uint8_t *tag = (uint8_t *)pkt.data + pkt.len - 16;
+    uint8_t head[21];
+    head[0] = (uint8_t)odcid.len;
+    if (odcid.len) memcpy(head + 1, odcid.data, (size_t)odcid.len);
+    EVP_CIPHER_CTX *x = EVP_CIPHER_CTX_new();
+    int n = 0;
+    int ok = x && EVP_EncryptInit_ex2(x, alg.suites[0].cipher, key, nonce, NULL) == 1 &&
+             EVP_EncryptUpdate(x, NULL, &n, head, 1 + (int)odcid.len) == 1 &&
+             EVP_EncryptUpdate(x, NULL, &n, pkt.data, (int)pkt.len - 16) == 1 &&
+             EVP_EncryptFinal_ex(x, tag, &n) == 1 && EVP_CIPHER_CTX_ctrl(x, EVP_CTRL_AEAD_GET_TAG, 16, tag) == 1;
+    EVP_CIPHER_CTX_free(x);
+    return (uint8_t)ok;
+}
+
+/* An address validation token's tag: the first 16 bytes of HMAC-SHA256(key,
+   data), which make writes into tag, and check compares in constant time. */
+static int token_tag(tls_bytes key, tls_bytes data, uint8_t tag[16]) {
+    if (!algs() || key.len != 32 || data.len < 0) return 0;
+    const suite_t *s = suite_of(0x1301);
+    EVP_MAC_CTX *m = mac_new(s);
+    int ok = hmac(m, s, key.data, 32, data.data, (size_t)data.len, NULL, 0, tag, 16);
+    EVP_MAC_CTX_free(m);
+    return ok;
+}
+
+uint8_t tlsg_quic_token_make(tls_bytes key, tls_bytes data, tls_bytes tag) {
+    return tag.len == 16 && token_tag(key, data, (uint8_t *)tag.data);
+}
+
+uint8_t tlsg_quic_token_check(tls_bytes key, tls_bytes data, tls_bytes tag) {
+    uint8_t want[16];
+    return tag.len == 16 && token_tag(key, data, want) && CRYPTO_memcmp(want, tag.data, 16) == 0;
+}
+
 /* Gives a level's direction the traffic secret in the handshake's slot[s]
    (dir 0 reads, 1 writes): the Handshake keys from the handshake traffic
    secrets, and the 1-RTT keys from the application traffic secrets. */

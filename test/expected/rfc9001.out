@@ -31,3 +31,13 @@ rotated: ok
   the new phase current: ok
   the old one previous: ok
   and sealing in the new phase: ok
+a Retry's integrity tag: ok
+  another for another connection ID: ok
+  none for one too long: ok
+a token's tag: ok
+  checks: ok
+  not for other data: ok
+  nor cut short: ok
+  nor changed: ok
+  nor under another key: ok
+  nor with a key of another length: ok
