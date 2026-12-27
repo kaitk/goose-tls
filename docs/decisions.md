@@ -104,10 +104,38 @@ with its reason and the trade-off that matters.
   gets, and when a TLS-ALPN-01 challenge is live, is configuration and ACME's state,
   which the package's rules put in Goose, and a C callback can't call into Goose.
   Rejected: the servername callback (`SSL_CTX_set_tlsext_servername_callback`), which
-  also runs in C inside the handshake and could only consult a table of names to
-  contexts kept in the shim, putting ACME's state in C. The trade-off: the shim reads
-  SNI and ALPN from the ClientHello's raw extension bytes, since OpenSSL parses them only
-  after the callback, and a server that chooses makes one more call per handshake.
+  also runs in C inside the handshake and would choose there. The trade-off: the shim
+  reads SNI and ALPN from the ClientHello's raw extension bytes, since OpenSSL parses
+  them only after the callback, and a server that chooses makes one more call per
+  handshake.
+- **Threads share contexts by name through a table in C (2026-12-27).** One thread gets
+  and renews certificates, and every worker needs the current one at a ClientHello.
+  Goose's globals belong to one thread, so `shim/table.c` holds the table, behind one of
+  OpenSSL's read-write locks, which work on every platform. It only stores: the program
+  sets the slots, and `tls::choose`, in Goose, picks the slot from the ClientHello. A
+  name's challenge has a slot of its own, and `choose` never falls from one slot to the
+  other, so a client that offers `acme-tls/1` can't get the site's certificate, nor a
+  browser the challenge's. Names match exactly but for case and a trailing dot. A sorted
+  array finds one in few comparisons, and a client can't make names collide as in a hash
+  table. Rejected: mailing contexts to each worker, which needs a seat per worker, a
+  place in its loop to read the mail, and a count of the references in flight; and
+  wildcard matching, since a program knows the names it serves. The trade-off: each
+  choosing handshake takes a shared lock, held for a search and a reference.
+- **A name the server doesn't have can be refused (2026-12-27).** `tls::refuse` ends a
+  paused connection with `unrecognized_name`, the alert RFC 6066, section 3, names for
+  it, rather than answering with a certificate for another name. The alert is queued at
+  once, so a program may drain and close without another call, and the calls after it
+  give the reason again, since each clears the error queue first.
+- **OpenSSL isn't cleaned up at exit (2026-12-27).** Workers still running when `main`
+  returns are killed only as the process ends, after OpenSSL's exit handler has freed
+  what they use: a program that returned while 4 threads made keys and contexts failed
+  in 60 of 60 runs on macOS with OpenSSL 3.6.5 and in 200 of 200 on Linux with 3.0.13.
+  With `OPENSSL_INIT_NO_ATEXIT` it failed in none of 200 on either. OpenSSL takes the option only before its first start, which even
+  clearing the error queue causes, so every function of the shim that can be the first
+  call goes through `tls_clear_errors` (`shim/tls.h`). Rejected: a constructor in the
+  library, which would run in programs before `main` whether or not they use TLS. The
+  trade-off: OpenSSL's global memory is the system's to free, and a leak checker that
+  counts reachable memory lists it.
 - **A client verifies against OpenSSL's store or the program's certificates
   (2026-10-19).** `tls::client` trusts OpenSSL's default store
   (`SSL_CTX_set_default_verify_paths`), and `tls::client_trusting` only the PEM it is

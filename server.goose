@@ -186,6 +186,9 @@ let MAX_UPDATES = 32;
 let MAX_EMPTY = 32;
 let MAX_WARNINGS = 4;
 
+// Why a connection that refuse ended failed, as shim/tls.c has it too.
+let REFUSED = "the program refused the connection at its ClientHello";
+
 // What a step returns besides the API's statuses: go on.
 let AGAIN = 1;
 
@@ -207,7 +210,9 @@ struct ServerState {
     // HELLO was returned, and the program may call use_context.
     paused: bool,
     // The pause is over, or the context doesn't choose.
-    chosen:   bool,
+    chosen: bool,
+    // The program refused the connection at the pause.
+    refused:  bool,
     ccs_sent: bool,
     ccs_seen: bool,
     // The handshake resumed a session from a ticket.
@@ -275,6 +280,14 @@ fn fail(id: i64, st: ServerState&, alert: i64, reason: i64, text: const u8[:]) -
 
 fn fail_with(id: i64, st: ServerState&, why: Refusal) -> i64 { fail(id, st, why.alert, why.reason, why.text) }
 
+// FAILED, for a call on a connection that failed before it. After refuse,
+// which returns no status, it raises the reason again: the call has cleared
+// the one that refuse raised.
+fn failed(st: ServerState&) -> i64 {
+    if st.refused { g_fail(R_ALERT + ALERT_UNRECOGNIZED_NAME, REFUSED); }
+    return FAILED;
+}
+
 // A received alert: close_notify closes the peer's side, user_canceled is
 // passed over, and any other fails the connection with no alert of ours.
 fn alert(id: i64, st: ServerState&, level: i64, desc: i64) -> i64 {
@@ -305,7 +318,7 @@ fn header(id: i64, at: i64) -> i64, i64, bool {
 fn advance(id: i64, st: ServerState&) -> i64 {
     loop {
         if st.phase == PH_OPEN { return 0; }
-        if st.phase == PH_FAILED { return FAILED; }
+        if st.phase == PH_FAILED { return failed(st); }
         let s = step(id, st);
         guard s == AGAIN else { return s; }
     }
@@ -1181,7 +1194,7 @@ fn s_read(id: i64, buf: u8[:]) -> i64 {
     var r = 0;
     loop {
         if st.phase == PH_FAILED {
-            r = FAILED;
+            r = failed(st);
             break;
         }
         let n = g_plain_read(id, buf);
@@ -1309,7 +1322,7 @@ fn s_quic_crypto(id: i64, level: i64, data: const u8[:]) -> i64 {
     load(id, st);
     var r = 0;
     if st.phase == PH_FAILED {
-        r = FAILED;
+        r = failed(st);
     } else if data.len > 0 && (st.phase == PH_OPEN ||
                                level != (if st.phase == PH_FINISHED { QL_HANDSHAKE } else { QL_INITIAL })) {
         r = fail(id, st, ALERT_UNEXPECTED_MESSAGE, R_UNEXPECTED_MESSAGE, "CRYPTO data at the wrong level");
@@ -1399,6 +1412,17 @@ fn s_use_context(id: i64, ctx: i64) -> bool {
         return false;
     }
     return g_conn_use(id, ctx);
+}
+
+fn s_refuse(id: i64) {
+    var st = ServerState { .. };
+    load(id, st);
+    guard st.paused && st.phase == PH_HELLO else { return; }
+    g_clear_errors();
+    fail(id, st, ALERT_UNRECOGNIZED_NAME, R_ALERT + ALERT_UNRECOGNIZED_NAME, REFUSED);
+    st.paused = false;
+    st.refused = true;
+    store(id, st);
 }
 
 fn s_offered(id: i64, out: u8[>..]&) {

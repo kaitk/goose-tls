@@ -15,7 +15,8 @@
 // offers acme-tls/1 gets a challenge certificate for acme.test, whose
 // acmeIdentifier is check::DIGEST, the SHA-256 of "token.thumbprint", and ALPN
 // acme-tls/1; one that sends other.test gets a self-signed certificate for
-// other.test; every other gets CERT. It prints each choice.
+// other.test; one that sends refused.test is refused (tls::refuse); every
+// other gets CERT. It prints each choice.
 //
 // TLS_GROUPS, in the environment, sets the context's groups (tls::use_groups),
 // for tlsfuzzer's probes of a group that isn't a default.
@@ -118,6 +119,9 @@ fn choose(c: tls::Conn) {
     } else if name == "other.test" {
         picked = "other";
         tls::use_context(c, other);
+    } else if name == "refused.test" {
+        picked = "refused";
+        tls::refuse(c);
     }
     print("hello: server_name '", name, "', acme-tls/1 ", acme_tls, ", context ", picked);
 }

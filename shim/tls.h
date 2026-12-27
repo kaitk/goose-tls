@@ -1,5 +1,6 @@
-/* What tls.c, crypto.c, and server.c share: the status codes tls.goose
-   names, Goose's slice layouts, and the session tickets' keys. */
+/* What tls.c, crypto.c, server.c, and table.c share: the status codes
+   tls.goose names, Goose's slice layouts, OpenSSL's start, both servers'
+   context references, and the session tickets' keys. */
 #ifndef GOOSE_TLS_H
 #define GOOSE_TLS_H
 
@@ -17,6 +18,23 @@ typedef struct { const uint8_t *data; int64_t len; } tls_bytes;
 typedef struct { uint8_t *data; int64_t len; } tls_buf;
 #pragma pack(pop)
 _Static_assert(sizeof(tls_bytes) == sizeof(void *) + 8, "a Goose slice is { data, len }, packed");
+
+/* Clears this thread's OpenSSL error queue, and before the process's first
+   use of OpenSSL, tells it not to clean up at exit: its handler frees what
+   threads still running when main returns are using, and they crash. OpenSSL
+   takes the option only before its own first start, which even clearing the
+   queue causes, so each function that Goose can call first, holding no
+   object or a null one, calls this before anything of OpenSSL's. */
+void tls_clear_errors(void);
+
+/* Another reference to a context, the same handle or 0, and its release:
+   libssl's (tls.c) and the Goose server's (server.c). */
+int64_t tls_context_share(int64_t h);
+void tls_context_free(int64_t h);
+int64_t tlsg_ctx_share(int64_t h);
+void tlsg_ctx_free(int64_t h);
+/* Whether a libssl context is a server's. */
+int tls_context_serves(int64_t h);
 
 /* Session tickets' keys (RFC 8446, section 4.6.1; RFC 9325, section 3.4),
    which either server keeps per context, two at a time: ring[0] issues

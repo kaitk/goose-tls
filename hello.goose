@@ -34,6 +34,7 @@ let ALERT_PROTOCOL_VERSION = 70;
 let ALERT_INTERNAL_ERROR = 80;
 let ALERT_USER_CANCELED = 90;
 let ALERT_MISSING_EXTENSION = 109;
+let ALERT_UNRECOGNIZED_NAME = 112;
 let ALERT_NO_APPLICATION_PROTOCOL = 120;
 
 // What a ClientHello holds that the server reads. The has_ flags say

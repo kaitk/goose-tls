@@ -27,11 +27,18 @@ user space.
 - `shim/tls.c`: libssl's API as handles, bytes, and status codes, for clients and for
   the libssl server.
 - `shim/crypto.c`: the keys, signatures, and certificates an ACME client needs.
+- `shim/table.c`: the table of contexts by name that a program's threads share
+  ([A table of names](#a-table-of-names)).
 - OpenSSL, 3.0 or later: libcrypto's primitives, PEM, and X.509 for the server, and
   libssl for clients. X25519MLKEM768 needs 3.5 or later.
 
 No shim touches a socket, and none keeps a pointer into Goose memory after a call
 returns.
+
+The package's first call tells OpenSSL not to clean up at exit, so a program may return
+from `main` while its threads still make keys or handshake. A program that starts OpenSSL
+itself, through C of its own or another package, must set `OPENSSL_INIT_NO_ATEXIT` there,
+since OpenSSL takes the option only before its first start.
 
 ## Contexts and connections
 
@@ -175,6 +182,13 @@ Goose:
    the context it moves to.
 5. `tls::handshake(c)` goes on, as after any other status.
 
+In place of steps 4 and 5, `tls::refuse(c)` ends the connection with a fatal
+`unrecognized_name` alert, as for a name the server doesn't have. The alert waits for
+`tls::drain`, or over QUIC, `tls::quic_alert(c)` gives it, 112. The next
+`tls::handshake`, `tls::read`, or `tls::quic_crypto` returns `tls::FAILED`, and
+`tls::error_text()` says that the program refused it. On a connection that isn't paused,
+`tls::refuse` does nothing.
+
 For TLS-ALPN-01, the challenge context holds the certificate from
 `tls::challenge_certificate` and its key, with `acme-tls/1` as its only ALPN protocol;
 the server moves a connection to it when `tls::server_name(c)` is the challenged name
@@ -186,6 +200,33 @@ critical; the ACME server checks it itself.
 
 A connection takes its protocol versions and suites from the context it was accepted
 from, which every context sets alike.
+
+### A table of names
+
+A `tls::Table` holds server contexts by DNS name for every thread of a program: one
+thread sets them, such as the one that renews certificates, and each worker chooses from
+the table at a connection's `HELLO`. Its handle crosses `thread_spawn` as a context's
+does, and any thread may set and choose at once.
+
+- Each name has two slots: `tls::set_certificate(t, name, ctx)` sets its certificate's,
+  and `tls::set_challenge(t, name, ctx)` its TLS-ALPN-01 challenge's. A context that
+  isn't ok, such as `tls::Context { .. }`, clears the slot.
+- `tls::choose(t, c)` moves a connection paused at `HELLO`, over TCP or QUIC, to the
+  context for its SNI name, as `tls::use_context` does: the challenge's if the client
+  offers `acme-tls/1`, else the certificate's. It never takes one slot for the other. It
+  returns false, and leaves the connection as it was, when the client sent no name or the
+  slot isn't set. The program then resumes the connection on the context it was accepted
+  from, or refuses it.
+- Names match without ASCII case and without one trailing dot. `*.example.com` isn't a
+  wildcard here: a program with a wildcard certificate sets it for each name it serves.
+
+The table takes its own reference to each context, so the program frees its own once the
+context is set. Replacing or clearing a slot, or `tls::free(t)`, releases the table's;
+connections keep theirs. Free the table once no thread uses it.
+
+`choose` takes a reference to the context under a read lock and moves the connection
+after it. Setting a slot holds the write lock while it moves pointers. No parsing,
+signing, handshake or freeing of a context runs under the lock.
 
 ## QUIC
 

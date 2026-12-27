@@ -1,0 +1,12 @@
+before the ClientHello, refuse does nothing: HELLO, server_name 'example.com'
+nothing to choose: ok
+refused, quic_alert: 112
+quic_crypto: FAILED, tlsv1 unrecognized name: the program refused the connection at its ClientHello
+quic_alert: 112
+nothing to take: -1
+example.com set: ok
+another connection: HELLO
+chosen: ok
+quic_crypto: WANT_INPUT
+a message at: 0
+refused past the pause, quic_alert: 0

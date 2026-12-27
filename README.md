@@ -23,7 +23,9 @@ How it works is in [architecture](docs/architecture.md), the choices behind it i
   X25519MLKEM768, X25519, P-256, and P-384. libssl's server replaces it at build time
   with `GOOSE_TLS_SERVER=openssl`.
 - **Session tickets**: stateless, with keys turned every two hours.
-- **A context per connection**, chosen at the ClientHello, as for ACME's TLS-ALPN-01.
+- **A context per connection**, chosen at the ClientHello, as for ACME's TLS-ALPN-01, or
+  the connection refused there.
+- **A table of contexts by name**, shared by a program's threads.
 - **Certificates replaced while running**; open connections keep theirs.
 - **QUIC** (RFC 9001): the server's handshake and packet protection, with key updates,
   for a QUIC written in the program, as goose-http's HTTP/3 is.
@@ -87,8 +89,9 @@ fn main() {
 goose build server.goose
 ```
 
-The tag `v0.0.11` has every feature above and the performance figures, and builds with
-Goose `v2026.6`; QUIC's mode came in `v0.0.6`, `v0.0.8` fixes its key update and its
+The tag `v0.0.11` has the performance figures and every feature above but the table and
+refusing a connection, which aren't in a release yet, and builds with Goose `v2026.6`;
+QUIC's mode came in `v0.0.6`, `v0.0.8` fixes its key update and its
 calls on a failed `quic_accept`'s connection, `v0.0.9` adds `quic_seal_all`, which
 seals a flush's packets in one call, `v0.0.10` adds `seal`, which seals records
 straight into the caller's buffer, and `v0.0.11` adds `covers` and `not_after`, which
@@ -113,8 +116,8 @@ All of it is in `tls.goose`, in the `tls` namespace.
 | `share(ctx) -> Context` | Another reference to the context, for a thread that frees its own |
 | `accept(ctx) -> Conn` | A server connection, before its handshake |
 | `connect(ctx, host) -> Conn` | A client connection to `host`, which the server's certificate must name |
-| `ok(ctx)`, `ok(c)`, `ok(k)` | Whether a context, a connection, or a key was made |
-| `free(ctx)`, `free(c)`, `free(k)` | Frees one, once; connections keep their context alive |
+| `ok(ctx)`, `ok(c)`, `ok(k)`, `ok(t)` | Whether a context, a connection, a key, or a table was made |
+| `free(ctx)`, `free(c)`, `free(k)`, `free(t)` | Frees one, once; connections keep their context alive |
 | `feed(c, bytes) -> i64` | Takes bytes the socket received: all of them, or `FAILED` |
 | `handshake(c) -> i64` | Advances the handshake: 0 once done, or `WANT_INPUT`, `HELLO`, `FAILED` |
 | `read(c, buf) -> i64` | Plaintext into `buf`: its length, or `WANT_INPUT`, `CLOSED`, `FAILED` |
@@ -132,6 +135,10 @@ All of it is in `tls.goose`, in the `tls` namespace.
 | `server_name(c)` | The SNI name the client sent; "" for none |
 | `offers(c, protocol) -> bool`, `protocols_offered(c)` | Whether the client offered a protocol in ALPN; the whole list, in its wire format |
 | `use_context(c, ctx) -> bool` | Moves a connection paused at `HELLO` to another server context |
+| `refuse(c)` | Ends a connection paused at `HELLO` with an `unrecognized_name` alert |
+| `table() -> Table` | A table of server contexts by DNS name, which threads share |
+| `set_certificate(t, name, ctx) -> bool`, `set_challenge(t, name, ctx) -> bool` | Sets a name's certificate or its TLS-ALPN-01 challenge, or clears it with a context that isn't ok; the table takes a reference of its own |
+| `choose(t, c) -> bool` | Moves a connection paused at `HELLO` to the table's context for its SNI name: the challenge's if the client offers `acme-tls/1`, else the certificate's; false when there is none |
 | `run() { ... } -> Error[]` | Runs the key and certificate calls below: no error, or the `Error` one left with, OpenSSL's reason in its `message` |
 | `key_generate(P256) -> Key`, `key_from_pem(pem) -> Key` | An EC P-256 key, new or from PEM |
 | `key_pem(k)`, `public_xy(k)` | The key as PKCS#8 PEM; its public point, x then y, 32 bytes each |
@@ -169,7 +176,8 @@ cmake/openssl.cmake  finds OpenSSL
 shim/server.c        the C under the Goose server: libcrypto's primitives, and memory
 shim/tls.c           the C: libssl's API as handles, bytes, and status codes
 shim/crypto.c        keys, signatures, and certificates for ACME
-shim/tls.h           what the three share
+shim/table.c         the table of contexts by name that threads share
+shim/tls.h           what the four share
 fuzz/                libFuzzer targets for the server
 test/                the tests by area, each a program with a golden file in
                      test/expected/, and check.goose, what they share

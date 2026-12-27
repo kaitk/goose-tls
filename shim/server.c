@@ -93,6 +93,7 @@ static int alg_ok;
 static CRYPTO_ONCE alg_once = CRYPTO_ONCE_STATIC_INIT;
 
 static void alg_init(void) {
+    tls_clear_errors();
     /* The server raises libssl's reasons (tlsg_fail), whose text libssl
        loads only when it starts. */
     OPENSSL_init_ssl(OPENSSL_INIT_LOAD_SSL_STRINGS, NULL);
@@ -198,7 +199,7 @@ static int chain_add(gctx *c, X509 *x) {
    leaf's key, which must match it and be one the server signs with. 0 when
    any of it fails, with the reason in OpenSSL's error queue. */
 int64_t tlsg_ctx_new(tls_bytes chain, tls_bytes key) {
-    ERR_clear_error();
+    tls_clear_errors();
     if (!algs()) return 0;
     if (chain.len <= 0 || chain.len > INT32_MAX || key.len <= 0 || key.len > INT32_MAX) return 0;
     gctx *c = OPENSSL_zalloc(sizeof *c);
@@ -405,7 +406,7 @@ static void hs_free(gconn *c) {
 }
 
 int64_t tlsg_accept(int64_t ctx) {
-    ERR_clear_error();
+    tls_clear_errors();
     if (!ctx_retain(CTX(ctx))) return 0;
     gconn *c = OPENSSL_zalloc(sizeof *c);
     if (!c) {
@@ -960,7 +961,10 @@ uint8_t tlsg_sign(int64_t h, tls_bytes content, gs_rref out) {
     return (uint8_t)ok;
 }
 
-uint8_t tlsg_random(tls_buf out) { return out.len >= 0 && RAND_bytes(out.data, (int)out.len) == 1; }
+uint8_t tlsg_random(tls_buf out) {
+    tls_clear_errors();
+    return out.len >= 0 && RAND_bytes(out.data, (int)out.len) == 1;
+}
 
 /* ---- Records ---- */
 
@@ -1697,7 +1701,8 @@ void tlsg_fail(int64_t reason, tls_bytes text) {
 }
 
 /* ERR_clear_error sweeps every slot of the queue; reading it first skips
-   that on the calls that find it empty, nearly all of them. */
+   that on the calls that find it empty, nearly all of them. Only for calls
+   on a connection, whose context has started OpenSSL (tls_clear_errors). */
 void tlsg_clear_errors(void) {
     if (ERR_peek_error()) ERR_clear_error();
 }

@@ -13,12 +13,12 @@
 //   tls::write(c, response);
 //   let m = tls::drain(c, out);               // bytes for the socket
 //
-// A Context, a Conn, and a Key are handles to objects in C: flat, so they
-// cross queues and thread_spawn, and freed only by tls::free. Free each once
-// and don't use it after: the handle is the object's address, with bit 0 set
-// for the Goose server's. A Context is safe to use from several threads at
-// once, and share gives each thread a reference of its own to free; a Conn or
-// a Key is used from one thread at a time.
+// A Context, a Conn, a Key, and a Table are handles to objects in C: flat, so
+// they cross queues and thread_spawn, and freed only by tls::free. Free each
+// once and don't use it after: the handle is the object's address, with bit 0
+// set for the Goose server's. A Context or a Table is safe to use from several
+// threads at once, and share gives each thread a reference of its own to a
+// Context to free; a Conn or a Key is used from one thread at a time.
 namespace tls;
 
 import std;
@@ -44,6 +44,11 @@ struct Conn { id: i64 = 0 }
 // certificate's key.
 struct Key { id: i64 = 0 }
 
+// Server contexts by DNS name, for choose, shared by every thread that has
+// the handle: any may set and choose at once. Each name has two slots, a
+// certificate's and a TLS-ALPN-01 challenge's.
+struct Table { id: i64 = 0 }
+
 // What read, write, handshake, and feed return in place of a count.
 //
 // WANT_INPUT: the connection needs more bytes from the peer. Send what drain
@@ -57,8 +62,8 @@ let FAILED = -3;
 // HELLO, from handshake or read on a connection whose context was given to
 // choose_context: the ClientHello came, and the handshake waits for the
 // program. Read server_name and offers, call use_context to move the
-// connection to another context, or don't, to keep this one, and call
-// handshake again.
+// connection to another context, or choose to move it to a Table's, or
+// neither, to keep this one, and call handshake again; or end it with refuse.
 let HELLO = -6;
 
 extern fn server_new_c(chain: const u8[:], key: const u8[:], alpn: const u8[:]) -> i64 = "tls_server_new";
@@ -84,6 +89,11 @@ extern fn share_c(ctx: i64) -> i64 = "tls_context_share";
 extern fn connect_c(ctx: i64, host: const u8[:]) -> i64 = "tls_connect";
 extern fn choose_enable_c(ctx: i64) -> bool = "tls_choose_enable";
 extern fn use_context_c(id: i64, ctx: i64) -> bool = "tls_use_context";
+extern fn refuse_c(id: i64) = "tls_refuse";
+extern fn table_new_c() -> i64 = "tls_table_new";
+extern fn table_free_c(id: i64) = "tls_table_free";
+extern fn table_set_c(id: i64, slot: i64, name: const u8[:], ctx: i64) -> bool = "tls_table_set";
+extern fn table_get_c(id: i64, slot: i64, name: const u8[:]) -> i64 = "tls_table_get";
 extern fn server_name_c(id: i64, out: u8[>..]&) = "tls_server_name";
 extern fn offered_c(id: i64, out: u8[>..]&) = "tls_offered";
 extern fn peer_certificate_c(id: i64, out: u8[>..]&) = "tls_peer_certificate";
@@ -265,6 +275,62 @@ fn use_context(c: Conn, ctx: Context) -> bool {
     guard ours(c.id) == ours(ctx.id) else { return false; }
     if ours(c.id) { return s_use_context(c.id, ctx.id); }
     return use_context_c(c.id, ctx.id);
+}
+
+// Ends a connection paused at HELLO with a fatal unrecognized_name alert, such
+// as when choose finds nothing for it: drain gives the alert, or over QUIC
+// quic_alert does, 112; and the next handshake, read, or quic_crypto returns
+// FAILED, with the reason in error_text. Does nothing to any other
+// connection.
+fn refuse(c: Conn) {
+    if ours(c.id) { s_refuse(c.id); } else { refuse_c(c.id); }
+}
+
+// A table of contexts by name (docs/architecture.md, "A table of names").
+
+// A Table's slots, as C is given them.
+let SLOT_CERTIFICATE = 0;
+let SLOT_CHALLENGE = 1;
+
+// A new, empty table; check ok(t).
+fn table() -> Table { Table { id: table_new_c() } }
+
+fn ok(t: Table) -> bool { t.id != 0 }
+
+// Frees the table and its references to contexts, once no thread uses it;
+// connections keep theirs.
+fn free(t: Table) { table_free_c(t.id); }
+
+// Sets the context choose gives a client that sends name in SNI, matched
+// without ASCII case and without one trailing dot. The table takes a
+// reference of its own to ctx, a server context, and releases that of the
+// one it replaces, which open connections keep. A ctx that isn't ok clears
+// the slot. A wildcard has no meaning here: set each name. False, with the
+// slot as it was, when the name is empty or longer than 255 bytes without
+// its dot, ctx is a client's, or memory runs out; error_text says which.
+fn set_certificate(t: Table, name: const u8[:], ctx: Context) -> bool {
+    table_set_c(t.id, SLOT_CERTIFICATE, name, ctx.id)
+}
+
+// set_certificate, for the context that answers name's TLS-ALPN-01 challenge
+// (challenge_certificate): the one choose gives a client that offers
+// "acme-tls/1".
+fn set_challenge(t: Table, name: const u8[:], ctx: Context) -> bool {
+    table_set_c(t.id, SLOT_CHALLENGE, name, ctx.id)
+}
+
+// Moves a connection paused at HELLO, as use_context does, to the context t
+// has for its SNI name: the challenge's if the client offers "acme-tls/1",
+// else the certificate's, and never one in place of the other. False, with
+// the connection as it was, when the client sent no name, that slot isn't
+// set, or the connection isn't paused.
+fn choose(t: Table, c: Conn) -> bool {
+    let slot = if offers(c, "acme-tls/1") { SLOT_CHALLENGE } else { SLOT_CERTIFICATE };
+    let ctx = Context { id: table_get_c(t.id, slot, server_name(c)) };
+    guard ok(ctx) else { return false; }
+    let moved = use_context(c, ctx);
+    free(ctx);
+    return moved;
 }
 
 // The host name the client sent in SNI, or "" for none.

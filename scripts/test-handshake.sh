@@ -7,8 +7,8 @@
 # the served certificate is the one given, TLS 1.3 with one of its three
 # suites, no ALPN protocol the client didn't offer, and no obsolete protocol
 # or weak cipher accepted. Then a context chosen per connection from the SNI
-# name and ALPN offer, with TLS-ALPN-01's challenge certificate (the server's
-# choose option); the package's client (test/tools/client.goose) against a
+# name and ALPN offer, with TLS-ALPN-01's challenge certificate, and a name
+# refused with unrecognized_name (the server's choose option); the package's client (test/tools/client.goose) against a
 # public HTTPS server and against the test server's self-signed certificate;
 # a session resumed from a ticket; and a KeyUpdate from s_client each way.
 #
@@ -323,6 +323,10 @@ refused_alpn -servername localhost -alpn acme-tls/1 &&
 check_served "other.test, http/1.1" -servername other.test -alpn http/1.1
 check_served "localhost, http/1.1" -servername acme.test -alpn http/1.1
 check_served "acme.test, acme-tls/1" -servername acme.test -alpn acme-tls/1
+s_client '' -servername refused.test | grep -qi 'alert number 112' &&
+    logged "^handshake failed: .*the program refused the connection" &&
+    pass "-servername refused.test: refused with unrecognized_name" ||
+    fail "-servername refused.test: not refused with unrecognized_name: $(cat "$log")"
 logged "^hello: server_name 'acme.test', acme-tls/1 true, context acme$" &&
     pass "the server saw acme.test and acme-tls/1 at the ClientHello" || fail "the server's log: $(cat "$log")"
 # RFC 8737, section 3: one dNSName, and a critical acmeIdentifier extension

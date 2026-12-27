@@ -46,13 +46,13 @@ static void append_bio(BIO *b, gs_rref out) {
 
 /* A new EC P-256 key, or 0. */
 int64_t tls_key_generate(void) {
-    ERR_clear_error();
+    tls_clear_errors();
     return (int64_t)(intptr_t)EVP_EC_gen("P-256");
 }
 
 /* A P-256 private key from PEM (PKCS#8, or SEC 1's "EC PRIVATE KEY"), or 0. */
 int64_t tls_key_from_pem(tls_bytes pem) {
-    ERR_clear_error();
+    tls_clear_errors();
     if (pem.len <= 0 || pem.len > INT32_MAX) return 0;
     BIO *b = BIO_new_mem_buf(pem.data, (int)pem.len);
     EVP_PKEY *k = b ? PEM_read_bio_PrivateKey(b, NULL, NULL, NULL) : NULL;
@@ -71,7 +71,7 @@ void tls_key_free(int64_t h) {
 
 /* The private key as unencrypted PKCS#8 PEM: 1, or 0. */
 uint8_t tls_key_pem(int64_t h, gs_rref out) {
-    ERR_clear_error();
+    tls_clear_errors();
     EVP_PKEY *k = (EVP_PKEY *)(intptr_t)h;
     BIO *b = k ? BIO_new(BIO_s_mem()) : NULL;
     int ok = b && PEM_write_bio_PrivateKey(b, k, NULL, NULL, 0, NULL, NULL) == 1;
@@ -83,7 +83,7 @@ uint8_t tls_key_pem(int64_t h, gs_rref out) {
 /* The public key's affine coordinates, x then y, 32 bytes each, big-endian:
    a JWK's "x" and "y" before base64url (RFC 7518, section 6.2.1). 1, or 0. */
 uint8_t tls_key_public(int64_t h, gs_rref out) {
-    ERR_clear_error();
+    tls_clear_errors();
     EVP_PKEY *k = (EVP_PKEY *)(intptr_t)h;
     BIGNUM *x = NULL, *y = NULL;
     unsigned char xy[64];
@@ -99,7 +99,7 @@ uint8_t tls_key_public(int64_t h, gs_rref out) {
 /* ES256 (RFC 7518, section 3.4): ECDSA with P-256 over SHA-256 of data, as
    the 64 bytes r || s that JWS takes, not the DER OpenSSL gives. 1, or 0. */
 uint8_t tls_sign_es256(int64_t h, tls_bytes data, gs_rref out) {
-    ERR_clear_error();
+    tls_clear_errors();
     EVP_PKEY *k = (EVP_PKEY *)(intptr_t)h;
     if (!is_p256(k) || data.len < 0) {
         ERR_raise_data(ERR_LIB_EVP, EVP_R_UNSUPPORTED_PRIVATE_KEY_ALGORITHM, "%s", "ES256 needs an EC P-256 key");
@@ -173,7 +173,7 @@ fail:
 /* A certificate signing request for the names, signed by the key with
    SHA-256, as DER (what RFC 8555's finalize takes, in base64url). 1, or 0. */
 uint8_t tls_csr(int64_t h, tls_bytes names, gs_rref out) {
-    ERR_clear_error();
+    tls_clear_errors();
     EVP_PKEY *k = (EVP_PKEY *)(intptr_t)h;
     X509_REQ *req = X509_REQ_new();
     X509_EXTENSION *san = alt_names(names);
@@ -217,7 +217,7 @@ static X509_EXTENSION *acme_identifier(tls_bytes digest) {
    SHA-256 of a key authorization, it carries the acmeIdentifier extension
    for TLS-ALPN-01, and must have exactly one name. 1, or 0. */
 uint8_t tls_self_signed(int64_t h, tls_bytes names, int64_t days, tls_bytes acme, gs_rref out) {
-    ERR_clear_error();
+    tls_clear_errors();
     EVP_PKEY *k = (EVP_PKEY *)(intptr_t)h;
     if (!k || days < 1 || days > 36500 || (acme.len != 0 && acme.len != 32) ||
         (acme.len && (names.len < 1 || names.data[0] + 1 != names.len)))
@@ -263,7 +263,7 @@ static X509 *cert_of(tls_bytes der) {
    its subject's common name. tls_connect checks a server as given, and falls
    back to the common name when the certificate has no DNS name. */
 uint8_t tls_cert_covers(tls_bytes der, tls_bytes host) {
-    ERR_clear_error();
+    tls_clear_errors();
     char name[256];
     /* X509_check_host reads a name of length 0 to a NUL, drops one NUL at
        the end, and takes a name that starts with a dot for any name under
@@ -289,7 +289,7 @@ uint8_t tls_cert_covers(tls_bytes der, tls_bytes host) {
 /* The certificate's notAfter in Unix seconds; 0 when der isn't one or its
    time can't be read, and also for a notAfter of the epoch itself. */
 int64_t tls_cert_not_after(tls_bytes der) {
-    ERR_clear_error();
+    tls_clear_errors();
     X509 *x = cert_of(der);
     ASN1_TIME *epoch = x ? ASN1_TIME_set(NULL, 0) : NULL;
     int days = 0, secs = 0;

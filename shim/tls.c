@@ -30,6 +30,17 @@
 #include "goose.h"
 #include "tls.h"
 
+static CRYPTO_ONCE start_once = CRYPTO_ONCE_STATIC_INIT;
+
+static void start(void) { OPENSSL_init_crypto(OPENSSL_INIT_NO_ATEXIT, NULL); }
+
+static void start_openssl(void) { CRYPTO_THREAD_run_once(&start_once, start); }
+
+void tls_clear_errors(void) {
+    start_openssl();
+    ERR_clear_error();
+}
+
 /* The server's ALPN list, in wire format, hangs off its SSL_CTX as ex_data, so
    that it lives exactly as long as the context: a connection holds a
    reference to its context, which can outlive tls_context_free. */
@@ -39,10 +50,10 @@ typedef struct { size_t len; unsigned char wire[]; } tls_alpn;
    (tls_choose_enable) keeps of it, from the first call of hello_cb until the
    connection is freed: the SNI name and the offered ALPN list, as the client
    sent them, and the context tls_use_context chose, which hello_cb applies
-   when the handshake resumes. */
+   when the handshake resumes, or that tls_refuse ended it. */
 typedef struct {
     SSL_CTX *chosen;
-    int resumed;
+    int resumed, refused;
     size_t name_len;
     char name[255];
     size_t alpn_len;
@@ -192,7 +203,7 @@ static int tls13_only(SSL_CTX *ctx) {
    of preference in wire format (each a length byte and the name; empty for
    none). 0 when any of it fails. */
 int64_t tls_server_new(tls_bytes chain, tls_bytes key, tls_bytes alpn) {
-    ERR_clear_error();
+    tls_clear_errors();
     if (!indexes()) return 0;
     if (alpn.len < 0 || alpn.len > 65535) return 0;
     SSL_CTX *ctx = SSL_CTX_new(TLS_server_method());
@@ -229,7 +240,7 @@ fail:
    trust store (its OPENSSLDIR, or SSL_CERT_FILE and SSL_CERT_DIR), and
    offering alpn, in wire format. 0 when any of it fails. */
 int64_t tls_client_new(tls_bytes ca, uint8_t system, tls_bytes alpn) {
-    ERR_clear_error();
+    tls_clear_errors();
     if (alpn.len < 0 || alpn.len > 65535 || ca.len < 0 || ca.len > INT32_MAX) return 0;
     SSL_CTX *ctx = SSL_CTX_new(TLS_client_method());
     BIO *b = NULL;
@@ -266,6 +277,10 @@ fail:
 int64_t tls_context_share(int64_t h) {
     SSL_CTX *ctx = (SSL_CTX *)(intptr_t)h;
     return ctx && SSL_CTX_up_ref(ctx) == 1 ? h : 0;
+}
+
+int tls_context_serves(int64_t h) {
+    return SSL_CTX_get_ssl_method((SSL_CTX *)(intptr_t)h) == TLS_server_method();
 }
 
 /* Drops one reference; connections made from it keep theirs. */
@@ -312,7 +327,7 @@ static SSL *conn_new(int64_t h) {
 
 /* A server connection from the context; 0 on failure. */
 int64_t tls_accept(int64_t h) {
-    ERR_clear_error();
+    tls_clear_errors();
     SSL *ssl = conn_new(h);
     if (!ssl) return 0;
     SSL_set_accept_state(ssl);
@@ -323,7 +338,7 @@ int64_t tls_accept(int64_t h) {
    address: the server's certificate must name it. A DNS name also goes in
    SNI; an address doesn't (RFC 6066, section 3). 0 on failure. */
 int64_t tls_connect(int64_t h, tls_bytes host) {
-    ERR_clear_error();
+    tls_clear_errors();
     char name[256];
     if (host.len <= 0 || host.len >= (int64_t)sizeof name || memchr(host.data, 0, (size_t)host.len))
         return 0;
@@ -355,6 +370,10 @@ static int hello_cb(SSL *ssl, int *al, void *arg) {
     hello_info *h = SSL_get_ex_data(ssl, hello_index);
     if (h) {
         h->resumed = 1;
+        if (h->refused) {
+            *al = SSL_AD_UNRECOGNIZED_NAME;
+            return SSL_CLIENT_HELLO_ERROR;
+        }
         if (h->chosen) {
             SSL_CTX *ctx = h->chosen;
             h->chosen = NULL;
@@ -406,7 +425,7 @@ static int hello_cb(SSL *ssl, int *al, void *arg) {
 /* Makes the context's connections pause at the ClientHello. Call it before
    the context accepts a connection. */
 uint8_t tls_choose_enable(int64_t h) {
-    ERR_clear_error();
+    tls_clear_errors();
     SSL_CTX *ctx = (SSL_CTX *)(intptr_t)h;
     if (!ctx || !indexes()) return 0;
     SSL_CTX_set_client_hello_cb(ctx, hello_cb, NULL);
@@ -417,7 +436,7 @@ uint8_t tls_choose_enable(int64_t h) {
    or 0 when the connection isn't paused there. The connection holds a
    reference to it until the handshake resumes. */
 uint8_t tls_use_context(int64_t h, int64_t ctx_h) {
-    ERR_clear_error();
+    tls_clear_errors();
     SSL *ssl = (SSL *)(intptr_t)h;
     SSL_CTX *ctx = (SSL_CTX *)(intptr_t)ctx_h;
     hello_info *h_info = ssl && hello_index >= 0 ? SSL_get_ex_data(ssl, hello_index) : NULL;
@@ -429,6 +448,19 @@ uint8_t tls_use_context(int64_t h, int64_t ctx_h) {
     SSL_CTX_free(h_info->chosen);
     h_info->chosen = ctx;
     return 1;
+}
+
+int64_t tls_handshake(int64_t h);
+
+/* Ends a connection paused at its ClientHello with a fatal unrecognized_name
+   alert, queued here; status_of gives the reason to this call and to those
+   after it. Nothing for any other connection. */
+void tls_refuse(int64_t h) {
+    SSL *ssl = (SSL *)(intptr_t)h;
+    hello_info *info = ssl && hello_index >= 0 ? SSL_get_ex_data(ssl, hello_index) : NULL;
+    if (!info || info->resumed) return;
+    info->refused = 1;
+    tls_handshake(h);
 }
 
 /* The name the client sent in SNI, or nothing. */
@@ -505,6 +537,12 @@ static int64_t status_of(SSL *ssl, int ret) {
             if (v != X509_V_OK)
                 ERR_raise_data(ERR_LIB_SSL, SSL_R_CERTIFICATE_VERIFY_FAILED, "%s",
                                X509_verify_cert_error_string(v));
+        } else {
+            hello_info *info = hello_index >= 0 ? SSL_get_ex_data(ssl, hello_index) : NULL;
+            /* server.goose's REFUSED. */
+            if (info && info->refused)
+                ERR_raise_data(ERR_LIB_SSL, SSL_R_TLSV1_UNRECOGNIZED_NAME, "%s",
+                               "the program refused the connection at its ClientHello");
         }
         return TLS_FAILED;
     }
@@ -513,7 +551,7 @@ static int64_t status_of(SSL *ssl, int ret) {
 /* Drives the handshake: 0 once it is done, else TLS_WANT_INPUT or
    TLS_FAILED. */
 int64_t tls_handshake(int64_t h) {
-    ERR_clear_error();
+    tls_clear_errors();
     SSL *ssl = (SSL *)(intptr_t)h;
     if (!ssl) return TLS_FAILED;
     int r = SSL_do_handshake(ssl);
@@ -525,7 +563,7 @@ int64_t tls_handshake(int64_t h) {
 /* Decrypts into buf: the count, more than 0, or TLS_WANT_INPUT, TLS_CLOSED,
    or TLS_FAILED. Finishes the handshake first if it isn't done. */
 int64_t tls_read(int64_t h, tls_buf buf) {
-    ERR_clear_error();
+    tls_clear_errors();
     SSL *ssl = (SSL *)(intptr_t)h;
     if (!ssl || buf.len <= 0) return TLS_FAILED;
     size_t n = 0;
@@ -538,7 +576,7 @@ int64_t tls_read(int64_t h, tls_buf buf) {
 /* Encrypts all of data into the bytes to send: data.len, or TLS_WANT_INPUT
    while the handshake waits on the peer, or TLS_FAILED. */
 int64_t tls_write(int64_t h, tls_bytes data) {
-    ERR_clear_error();
+    tls_clear_errors();
     SSL *ssl = (SSL *)(intptr_t)h;
     if (!ssl || data.len < 0) return TLS_FAILED;
     if (data.len == 0) return 0;
@@ -549,7 +587,7 @@ int64_t tls_write(int64_t h, tls_bytes data) {
 
 /* Queues close_notify: 0, or TLS_FAILED. */
 int64_t tls_shutdown(int64_t h) {
-    ERR_clear_error();
+    tls_clear_errors();
     SSL *ssl = (SSL *)(intptr_t)h;
     if (!ssl) return TLS_FAILED;
     /* 0 means ours is sent and the peer's not yet seen, which is all a
@@ -598,7 +636,7 @@ void tls_group(int64_t h, gs_rref out) {
    context unchanged when OpenSSL doesn't know a name. Call it before the
    context accepts or connects. */
 uint8_t tls_use_groups(int64_t h, tls_bytes names) {
-    ERR_clear_error();
+    tls_clear_errors();
     SSL_CTX *ctx = (SSL_CTX *)(intptr_t)h;
     char list[1024];
     if (!ctx || names.len <= 0 || names.len >= (int64_t)sizeof list) return 0;
@@ -635,6 +673,7 @@ void tls_peer_certificate(int64_t h, gs_rref out) {
 /* This thread's OpenSSL errors, oldest first, one per line, each with the
    text its raiser added after a colon, and clears them. */
 void tls_error_text(gs_rref out) {
+    start_openssl();
     unsigned long e;
     const char *data = NULL;
     int flags = 0;

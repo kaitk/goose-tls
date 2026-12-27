@@ -1,0 +1,20 @@
+refused, then handshake:
+  server: HELLO
+  refuse: tlsv1 unrecognized name: the program refused the connection at its ClientHello
+  server: FAILED, tlsv1 unrecognized name: the program refused the connection at its ClientHello
+  again: FAILED, tlsv1 unrecognized name: the program refused the connection at its ClientHello
+  use_context fails: ok
+  bytes to send: 7
+  and no more once refused twice: 7
+  they are the alert: ok
+  client: FAILED, tlsv1 unrecognized name: SSL alert number 112
+  write: -3
+refused after use_context, then read:
+  server: HELLO
+  use_context: ok
+  server: FAILED, tlsv1 unrecognized name: the program refused the connection at its ClientHello
+  bytes to send: 7
+not paused:
+  before the ClientHello: ok
+  resumed: ok
+  after the handshake: ok

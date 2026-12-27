@@ -1,0 +1,55 @@
+choose_context: ok
+table: ok
+an empty table:
+  'one.test': nothing chosen, error ''
+one.test's certificate: ok
+without a challenge:
+  'one.test': server done, client done, alpn 'h2', the first certificate
+  'one.test': server done, client done, alpn '', the first certificate
+  'one.test': nothing chosen, error ''
+  'one.test': nothing chosen, error ''
+another name, and an address, which sends none:
+  'two.test': nothing chosen, error ''
+  'sub.one.test': nothing chosen, error ''
+  '': nothing chosen, error ''
+one.test's challenge: ok
+two.test's challenge alone: ok
+with challenges:
+  'one.test': server done, client done, alpn 'h2', the first certificate
+  'one.test': server done, client done, alpn 'acme-tls/1', the second certificate
+  'one.test': server done, client done, alpn 'acme-tls/1', the second certificate
+  'two.test': nothing chosen, error ''
+  'two.test': server done, client done, alpn 'acme-tls/1', the second certificate
+case and one trailing dot, from the client:
+  'ONE.Test': server done, client done, alpn 'h2', the first certificate
+  'one.test.': chosen, alpn 'h2'
+  'one.test..': nothing chosen, error ''
+and in the table: ok
+  'two.test': server done, client done, alpn 'http/1.1', the first certificate
+what can't be set:
+  an empty name: ok
+  passed invalid argument: the name must be 1 to 255 bytes
+  a dot: ok
+  256 bytes: ok
+  but 255 and a dot: ok
+  a client's context: ok
+  passed invalid argument: not a server context
+  a client's as a challenge: ok
+  in no table: ok
+  'one.test': server done, client done, alpn 'h2', the first certificate
+  'one.test': server done, client done, alpn 'acme-tls/1', the second certificate
+the certificate replaced under an open connection:
+  'one.test': server done, client done, alpn 'h2', the first certificate
+  replaced: ok
+  'one.test': server done, client done, alpn 'h2', the second certificate
+  the first echoes: ok
+  choose on it fails: ok
+the slots cleared, one at a time:
+  the certificate: ok
+  'one.test': nothing chosen, error ''
+  'one.test': server done, client done, alpn 'acme-tls/1', the second certificate
+  the challenge: ok
+  'one.test': nothing chosen, error ''
+  one already clear: ok
+the table freed, both echo: ok
+no table is not ok: ok

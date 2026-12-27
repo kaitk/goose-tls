@@ -24,7 +24,7 @@ cp "$pkg/include/goose.h" "$out/goose.h"
 ssl_include=$(sed -n 's/^OPENSSL_INCLUDE_DIR:PATH=//p' "$pkg/cmake/CMakeCache.txt")
 ssl_lib=$(dirname "$(sed -n 's/^OPENSSL_CRYPTO_LIBRARY:FILEPATH=//p' "$pkg/cmake/CMakeCache.txt")")
 
-shims="$root/shim/server.c $root/shim/tls.c $root/shim/crypto.c"
+shims="$root/shim/server.c $root/shim/tls.c $root/shim/crypto.c $root/shim/table.c"
 cflags="-g -O1 -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer
         -DOPENSSL_API_COMPAT=30000 -DOPENSSL_NO_DEPRECATED -I$out -I$root/shim -I$ssl_include -L$ssl_lib"
 fails=0

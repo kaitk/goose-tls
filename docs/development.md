@@ -108,8 +108,9 @@ scripts/test.sh
 GOOSE_TLS_SERVER=openssl GOOSE_HOME=$HOME/.goose-openssl scripts/test.sh
 ```
 
-With `GOOSE_TLS_SERVER=openssl`, `test/run_tests.py` skips `server/rfc9001`, since QUIC
-is a mode of the Goose server only ([decisions](decisions.md#quic), 2026-12-10).
+With `GOOSE_TLS_SERVER=openssl`, `test/run_tests.py` skips `server/rfc9001` and
+`server/quic_refuse`, since QUIC is a mode of the Goose server only
+([decisions](decisions.md#quic), 2026-12-10).
 
 ## Tests
 
@@ -136,9 +137,10 @@ formatting commit; GitHub reads the file by itself.
   server on port 8081 (`PORT`) with `openssl s_client` and `curl`: an echo, a refused
   TLS 1.2 client, ALPN, HTTP/1.1 requests, HttpArena's TLS checks, and a context chosen
   per connection from `-servername` and `-alpn acme-tls/1`, with the challenge
-  certificate's form. Then the package's client: a verified handshake and a request to
-  a public HTTPS server (`HTTPS_HOST`, default `example.com`; `none` skips it on a
-  machine without the internet), and the test server's self-signed certificate refused.
+  certificate's form, and a name refused. Then the package's client: a verified
+  handshake and a request to a public HTTPS server (`HTTPS_HOST`, default `example.com`;
+  `none` skips it on a machine without the internet), and the test server's self-signed
+  certificate refused.
   Then an echo across s_client's two KeyUpdates. `OPENSSL` and `CURL` name other
   clients.
 - `scripts/test-crypto.sh`: builds `test/tools/crypto_files.goose`, which writes a key,

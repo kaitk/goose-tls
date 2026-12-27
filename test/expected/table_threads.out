@@ -1,0 +1,14 @@
+table: ok
+changes: 400
+worker 0 served: 40
+  challenges answered or refused: 40
+  its own name set and cleared: 40
+worker 1 served: 40
+  challenges answered or refused: 40
+  its own name set and cleared: 40
+worker 2 served: 40
+  challenges answered or refused: 40
+  its own name set and cleared: 40
+worker 3 served: 40
+  challenges answered or refused: 40
+  its own name set and cleared: 40

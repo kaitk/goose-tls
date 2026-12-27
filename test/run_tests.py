@@ -238,7 +238,7 @@ def find_tests(names):
     tests = sorted(p for p in HERE.glob("*/*.goose") if p.parent.name not in ("expected", "tools"))
     # QUIC is a mode of the Goose server only (docs/decisions.md, "QUIC").
     if os.environ.get("GOOSE_TLS_SERVER") == "openssl":
-        tests = [t for t in tests if t.stem != "rfc9001"]
+        tests = [t for t in tests if t.stem not in ("rfc9001", "quic_refuse")]
     stems = {}
     for t in tests:
         if t.stem in stems:

@@ -28,6 +28,6 @@ flags="-g -O1 -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefine
        -DOPENSSL_API_COMPAT=30000 -DOPENSSL_NO_DEPRECATED -I$out -I$root/shim"
 for target in fuzz_hello fuzz_conn fuzz_open; do
     clang $flags -DTARGET=$target -o "$out/$target" "$out/fuzz.c" "$here/targets.c" \
-        "$root/shim/server.c" "$root/shim/tls.c" "$root/shim/crypto.c" -lssl -lcrypto -lm -pthread
+        "$root/shim/server.c" "$root/shim/tls.c" "$root/shim/crypto.c" "$root/shim/table.c" -lssl -lcrypto -lm -pthread
 done
 echo "built: $out/fuzz_hello $out/fuzz_conn $out/fuzz_open"
