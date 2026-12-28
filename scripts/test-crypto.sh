@@ -149,7 +149,7 @@ else
 fi
 end=$("$openssl" x509 -in "$work/ip.crt" -noout -enddate | sed 's/^notAfter=//')
 out=$("$work/covers" "$work/ip.crt" "$work/ip.key" 2>&1 || :)
-want=$(date -u -d "$end" +%s 2>/dev/null || date -u -j -f '%b %e %T %Y %Z' "$end" +%s)
+want=$(date -u -d "$end" +%s 2>/dev/null || LC_ALL=C date -u -j -f '%b %e %T %Y %Z' "$end" +%s)
 printf '%s\n' "$out" | grep -qxF "not_after: $want" && pass "not_after: $want, openssl's $end" ||
     fail "not_after: openssl says $want ($end), got: $out"
 
