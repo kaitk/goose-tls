@@ -583,6 +583,9 @@ fn negotiate(id: i64, h: Hello&, c: Choice&, quic: bool) -> Refusal {
         while left(r) > 0 && c.alpn == 0 {
             k += 1;
             let name = vec8(ours, r);
+            // HTTP/3 is QUIC's alone (RFC 9114, section 3.1): a client that
+            // offers it over TCP too gets the next protocol.
+            if name == "h3" && !quic { continue; }
             var o = reader(h.alpn);
             while left(o) > 0 {
                 if vec8(h.alpn, o) == name { c.alpn = k; }

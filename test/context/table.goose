@@ -129,6 +129,31 @@ fn main() {
     visit(t, base, web, "sub.one.test", crt1);
     visit(t, base, web, "127.0.0.1", crt1);
 
+    let byname = tls::connect(web, "127.0.0.1");
+    let served = tls::accept(base);
+    var bs = 0;
+    assert(check::handshake(byname, served, bs) == tls::HELLO);
+    check::that("  the address by a name not in the table", !tls::choose(t, served, "two.test"));
+    check::that("  and by one.test", tls::choose(t, served, "One.Test."));
+    // The client refuses the certificate, which doesn't name the address, once
+    // the server has answered from one.test's context.
+    check::handshake(byname, served, bs);
+    check::that("  whose protocols it gets", tls::alpn(served) == "h2");
+    tls::free(byname);
+    tls::free(served);
+
+    print("h3 in the list, over TCP:");
+    check::that("  two.test's certificate", certificate(t, "two.test", first, ["h3", "h2"]));
+    let h3h2, h32ok = tls::client_trusting(all, ["h3", "h2"]);
+    let h3, h3ok = tls::client_trusting(all, ["h3"]);
+    assert(h32ok && h3ok);
+    visit(t, base, h3h2, "two.test", crt1);
+    visit(t, base, h3, "two.test", crt1);
+    visit(t, base, plain, "two.test", crt1);
+    check::that("  cleared again", tls::set_certificate(t, "two.test", tls::Context { .. }));
+    tls::free(h3h2);
+    tls::free(h3);
+
     check::that("one.test's challenge", challenge(t, "one.test", second));
     check::that("two.test's challenge alone", challenge(t, "two.test", second));
     print("with challenges:");

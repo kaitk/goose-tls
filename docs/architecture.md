@@ -132,7 +132,8 @@ The context holds the server's protocols in its order of preference. When a clie
 offers some, the server picks the first of its own that the client offered. When none
 match, the handshake fails with `no_application_protocol`, as RFC 7301, section 3.2,
 requires; a client that offers no ALPN connects without it. The server never answers
-with a protocol the client didn't offer. `tls::alpn(c)` gives the choice after the
+with a protocol the client didn't offer, nor with `h3` over TCP, since HTTP/3 is QUIC's alone:
+one list serves both. `tls::alpn(c)` gives the choice after the
 handshake, or "" for none.
 
 ## Session tickets
@@ -216,7 +217,8 @@ does, and any thread may set and choose at once.
   offers `acme-tls/1`, else the certificate's. It never takes one slot for the other. It
   returns false, and leaves the connection as it was, when the client sent no name or the
   slot isn't set. The program then resumes the connection on the context it was accepted
-  from, or refuses it.
+  from, or refuses it. `tls::choose(t, c, name)` goes by `name` in place of the client's, as
+  for a client that sent none.
 - Names match without ASCII case and without one trailing dot. `*.example.com` isn't a
   wildcard here: a program with a wildcard certificate sets it for each name it serves.
 

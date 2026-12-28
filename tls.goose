@@ -124,7 +124,8 @@ fn wire(items: const u8[:][:], max: i64, out: u8[>..]&) -> bool {
 // intermediates; key the leaf's private key. protocols are the ALPN names the
 // server speaks, in its order of preference; a client that offers ALPN but
 // none of them fails with no_application_protocol (RFC 7301, section 3.2),
-// and one that offers no ALPN still connects. TLS 1.3 only, with
+// and one that offers no ALPN still connects. "h3" is for QUIC (quic_accept):
+// a TCP client that offers it gets the next it shares. TLS 1.3 only, with
 // TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384, and
 // TLS_CHACHA20_POLY1305_SHA256, chosen in that order. False when the PEM
 // doesn't parse, the key doesn't match the leaf, the key is neither EC P-256
@@ -134,7 +135,11 @@ fn server(chain: const u8[:], key: const u8[:], protocols: const u8[:][:]) -> Co
     var alpn: u8[>..] = [];
     guard wire(protocols, 255, alpn) else { return Context { .. }, false; }
     if g_backend() == 1 {
-        let id = server_new_c(chain, key, alpn);
+        // libssl's server has no QUIC, whose alone h3 is (negotiate). A list
+        // of nothing else stays, since an empty one would take any client.
+        var tcp: u8[>..] = [];
+        for p in protocols { if p != "h3" { wire([p], 255, tcp); } }
+        let id = server_new_c(chain, key, if tcp.len > 0 { tcp[..] } else { alpn[..] });
         return Context { id: id }, id != 0;
     }
     let id = g_ctx_new(chain, key);
@@ -324,9 +329,12 @@ fn set_challenge(t: Table, name: const u8[:], ctx: Context) -> bool {
 // else the certificate's, and never one in place of the other. False, with
 // the connection as it was, when the client sent no name, that slot isn't
 // set, or the connection isn't paused.
-fn choose(t: Table, c: Conn) -> bool {
+fn choose(t: Table, c: Conn) -> bool { choose(t, c, server_name(c)) }
+
+// choose, for name in place of the client's, as for a client that sent none.
+fn choose(t: Table, c: Conn, name: const u8[:]) -> bool {
     let slot = if offers(c, "acme-tls/1") { SLOT_CHALLENGE } else { SLOT_CERTIFICATE };
-    let ctx = Context { id: table_get_c(t.id, slot, server_name(c)) };
+    let ctx = Context { id: table_get_c(t.id, slot, name) };
     guard ok(ctx) else { return false; }
     let moved = use_context(c, ctx);
     free(ctx);

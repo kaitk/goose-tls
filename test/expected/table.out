@@ -12,6 +12,15 @@ another name, and an address, which sends none:
   'two.test': nothing chosen, error ''
   'sub.one.test': nothing chosen, error ''
   '': nothing chosen, error ''
+  the address by a name not in the table: ok
+  and by one.test: ok
+  whose protocols it gets: ok
+h3 in the list, over TCP:
+  two.test's certificate: ok
+  'two.test': server done, client done, alpn 'h2', the first certificate
+  'two.test': server FAILED, client WANT_INPUT, alpn '', no certificate
+  'two.test': server done, client done, alpn '', the first certificate
+  cleared again: ok
 one.test's challenge: ok
 two.test's challenge alone: ok
 with challenges:

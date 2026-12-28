@@ -138,7 +138,7 @@ All of it is in `tls.goose`, in the `tls` namespace.
 | `refuse(c)` | Ends a connection paused at `HELLO` with an `unrecognized_name` alert |
 | `table() -> Table` | A table of server contexts by DNS name, which threads share |
 | `set_certificate(t, name, ctx) -> bool`, `set_challenge(t, name, ctx) -> bool` | Sets a name's certificate or its TLS-ALPN-01 challenge, or clears it with a context that isn't ok; the table takes a reference of its own |
-| `choose(t, c) -> bool` | Moves a connection paused at `HELLO` to the table's context for its SNI name: the challenge's if the client offers `acme-tls/1`, else the certificate's; false when there is none |
+| `choose(t, c) -> bool` | Moves a connection paused at `HELLO` to the table's context for its SNI name: the challenge's if the client offers `acme-tls/1`, else the certificate's; false when there is none. `choose(t, c, name)` goes by `name` instead, as for a client that sent none |
 | `run() { ... } -> Error[]` | Runs the key and certificate calls below: no error, or the `Error` one left with, OpenSSL's reason in its `message` |
 | `key_generate(P256) -> Key`, `key_from_pem(pem) -> Key` | An EC P-256 key, new or from PEM |
 | `key_pem(k)`, `public_xy(k)` | The key as PKCS#8 PEM; its public point, x then y, 32 bytes each |
