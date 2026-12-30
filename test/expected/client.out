@@ -11,6 +11,10 @@ another address: connect: ok
 a client trusting the system's authorities: ok
 a self-signed certificate: connect: ok
   client FAILED: certificate verify failed: self-signed certificate
+a client that also takes TLS 1.2: ok
+it prefers TLS 1.3: connect: ok
+  done: TLSv1.3 TLS_AES_128_GCM_SHA256, alpn 'http/1.1'
+a server doesn't take TLS 1.2: ok
 a client trusting no certificates isn't made: ok
 an empty ALPN name is refused: ok
 a host with a NUL is refused: ok

@@ -9,7 +9,8 @@
 # or weak cipher accepted. Then a context chosen per connection from the SNI
 # name and ALPN offer, with TLS-ALPN-01's challenge certificate, and a name
 # refused with unrecognized_name (the server's choose option); the package's client (test/tools/client.goose) against a
-# public HTTPS server and against the test server's self-signed certificate;
+# public HTTPS server and against the test server's self-signed certificate, and
+# against openssl s_server with TLS 1.2 alone, which it takes only when asked to;
 # a session resumed from a ticket; and a KeyUpdate from s_client each way.
 #
 # The certificate is a self-signed RSA-2048 pair made for the run, as
@@ -379,6 +380,44 @@ case $out in
 *"IP address mismatch"*) pass "127.0.0.1, which the certificate doesn't name, is refused" ;;
 *) fail "127.0.0.1: $out" ;;
 esac
+
+echo
+echo "== The package's client and TLS 1.2"
+# Starts openssl's own server with a certificate's name and more options.
+s_server() {
+    stop
+    pair=$1
+    shift
+    log=$work/s_server.log
+    "$openssl" s_server -accept "$port" -www -cert "$work/$pair.crt" -key "$work/$pair.key" "$@" \
+        </dev/null >"$log" 2>&1 &
+    server=$!
+    logged '^ACCEPT' || { cat "$log"; echo "test-handshake.sh: s_server didn't start"; exit 1; }
+}
+# Checks that the client's output for host $2, with the options after it, matches $1.
+check_client() {
+    want=$1 host=$2 pair=$3
+    shift 3
+    out=$(limit 10 "$work/client" "$host" "$port" "$work/$pair.crt" "$@" 2>&1 || :)
+    case $out in
+    $want) pass "$host $*: $(printf '%s\n' "$out" | head -1 | cut -c1-120)" ;;
+    *) fail "$host $*: $out, not $want" ;;
+    esac
+}
+s_server server -tls1_2
+check_client "handshake failed: *protocol version*" localhost server
+check_client "handshake: TLSv1.2 TLS_ECDHE_RSA_WITH_*_GCM_*response: HTTP/1.0 200 ok*" localhost server tls12
+check_client "handshake failed: *IP address mismatch*" 127.0.0.1 server tls12
+check_client "handshake failed: *certificate verify failed*" localhost ec tls12
+s_server ec -tls1_2
+check_client "handshake: TLSv1.2 TLS_ECDHE_ECDSA_WITH_*_GCM_*response: HTTP/1.0 200 ok*" localhost ec tls12
+for weak in ECDHE-RSA-AES128-SHA256 AES128-GCM-SHA256; do
+    echo "  s_server with $weak alone"
+    s_server server -tls1_2 -cipher "$weak"
+    check_client "handshake failed: *handshake failure*" localhost server tls12
+done
+s_server server
+check_client "handshake: TLSv1.3 *response: HTTP/1.0 200 ok*" localhost server tls12
 
 # s_client takes a line "K" as a KeyUpdate that asks for one back, and "k" as
 # one that doesn't, only when the line comes in a read of its own, so the

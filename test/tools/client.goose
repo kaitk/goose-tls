@@ -1,11 +1,11 @@
 // A TLS client for the handshake tests (scripts/test-handshake.sh), over a
 // blocking socket of its own (net.c).
 //
-//   client HOST PORT [CA_FILE]
+//   client HOST PORT [CA_FILE [tls12]]
 //
 // It verifies the server against the system's certificate authorities, or
 // only against the certificates in CA_FILE, and checks that the certificate
-// names HOST. It offers ALPN http/1.1, sends a GET for /, and prints the
+// names HOST. With tls12 it also takes TLS 1.2. It offers ALPN http/1.1, sends a GET for /, and prints the
 // version, the cipher, the ALPN protocol, and the response's status line, or
 // why the handshake failed. It exits 0 once it has a status line.
 import std;
@@ -28,8 +28,8 @@ fn flush(c: tls::Conn, fd: i64) {
 }
 
 fn main() {
-    guard arg_count() == 3 || arg_count() == 4 else {
-        print("usage: client HOST PORT [CA_FILE]");
+    guard arg_count() >= 3 && arg_count() <= 5 else {
+        print("usage: client HOST PORT [CA_FILE [tls12]]");
         exit(2);
     }
     var host: u8[>..] = [];
@@ -40,7 +40,7 @@ fn main() {
     guard pok else { print("bad port: ", p); exit(2); }
     var ctx = tls::Context { .. };
     var ok = false;
-    if arg_count() == 4 {
+    if arg_count() >= 4 {
         var path: u8[>..] = [];
         arg(3, path);
         var ca: u8[>..] = [];
@@ -49,6 +49,7 @@ fn main() {
     } else {
         ctx, ok = tls::client(["http/1.1"]);
     }
+    if ok && arg_count() == 5 { ok = tls::allow_tls12(ctx); }
     guard ok else { print("no context: ", tls::error_text()); exit(1); }
     let fd = net_connect(host, port as i32);
     guard fd >= 0 else { print("cannot connect to ", host, ":", port, ": errno ", -fd); exit(1); }

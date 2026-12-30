@@ -140,7 +140,8 @@ formatting commit; GitHub reads the file by itself.
   certificate's form, and a name refused. Then the package's client: a verified
   handshake and a request to a public HTTPS server (`HTTPS_HOST`, default `example.com`;
   `none` skips it on a machine without the internet), and the test server's self-signed
-  certificate refused.
+  certificate refused. The client also meets `openssl s_server` with TLS 1.2 alone,
+  which it takes only after `tls::allow_tls12`, and never with a weak suite.
   Then an echo across s_client's two KeyUpdates. `OPENSSL` and `CURL` name other
   clients.
 - `scripts/test-crypto.sh`: builds `test/tools/crypto_files.goose`, which writes a key,

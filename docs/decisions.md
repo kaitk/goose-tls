@@ -80,7 +80,16 @@ with its reason and the trade-off that matters.
   `TLS_AES_256_GCM_SHA384`, `TLS_CHACHA20_POLY1305_SHA256`: AES-128-GCM is the cheapest
   where the CPU has AES instructions, which HttpArena's 8gbit profile scores. The
   trade-off: clients older than TLS 1.3 (before about 2018) can't connect, which a
-  server behind a proxy never sees. A setting for TLS 1.2 can come when a user needs it.
+  server behind a proxy never sees. A setting for TLS 1.2 can come when a user needs it:
+  a client has one, below.
+- **A client takes TLS 1.2 when its program asks (2026-12-30).** Mail servers with 1.2
+  alone are still common, and a program that sends mail can't choose them.
+  `tls::allow_tls12(ctx)` lowers a client context's minimum to 1.2; 1.3 stays the
+  default, and preferred. In 1.2 it offers only ephemeral ECDH with AES-GCM or
+  ChaCha20-Poly1305, and refuses renegotiation. It is a call on the context, as
+  `use_groups` is, so `client` and `client_trusting` keep their parameters. The
+  trade-off: a 1.2 connection has no post-quantum key exchange, and shows its
+  certificate to whoever listens. Servers stay at 1.3 alone.
 - **Key exchange: OpenSSL's default groups unless the program sets them (2026-10-20).**
   A context offers what OpenSSL does, which from 3.5 puts the hybrid X25519MLKEM768
   first, so traffic recorded today stays safe from a later quantum computer.

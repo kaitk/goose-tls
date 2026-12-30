@@ -235,10 +235,10 @@ fail:
     return 0;
 }
 
-/* A client context: TLS 1.3 only, verifying the server's chain against the
-   certificates in ca, PEM text, or with system set, against OpenSSL's default
-   trust store (its OPENSSLDIR, or SSL_CERT_FILE and SSL_CERT_DIR), and
-   offering alpn, in wire format. 0 when any of it fails. */
+/* A client context: TLS 1.3 only, until tls_allow_tls12, verifying the
+   server's chain against the certificates in ca, PEM text, or with system set,
+   against OpenSSL's default trust store (its OPENSSLDIR, or SSL_CERT_FILE and
+   SSL_CERT_DIR), and offering alpn, in wire format. 0 when any of it fails. */
 int64_t tls_client_new(tls_bytes ca, uint8_t system, tls_bytes alpn) {
     tls_clear_errors();
     if (alpn.len < 0 || alpn.len > 65535 || ca.len < 0 || ca.len > INT32_MAX) return 0;
@@ -281,6 +281,20 @@ int64_t tls_context_share(int64_t h) {
 
 int tls_context_serves(int64_t h) {
     return SSL_CTX_get_ssl_method((SSL_CTX *)(intptr_t)h) == TLS_server_method();
+}
+
+/* Lets the connections of a client context take TLS 1.2 too, with ephemeral
+   ECDH and an AEAD cipher alone, and no renegotiation. 1, or 0 for a server's
+   context. Call it before the context connects. */
+uint8_t tls_allow_tls12(int64_t h) {
+    tls_clear_errors();
+    SSL_CTX *ctx = (SSL_CTX *)(intptr_t)h;
+    if (!ctx || tls_context_serves(h)) return 0;
+    SSL_CTX_set_options(ctx, SSL_OP_NO_RENEGOTIATION);
+    return SSL_CTX_set_cipher_list(ctx, "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:"
+                                        "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:"
+                                        "ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305") == 1 &&
+           SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION) == 1;
 }
 
 /* Drops one reference; connections made from it keep theirs. */

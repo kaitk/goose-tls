@@ -82,6 +82,7 @@ extern fn version_c(id: i64, out: u8[>..]&) = "tls_version";
 extern fn cipher_c(id: i64, out: u8[>..]&) = "tls_cipher";
 extern fn group_c(id: i64, out: u8[>..]&) = "tls_group";
 extern fn use_groups_c(ctx: i64, names: const u8[:]) -> bool = "tls_use_groups";
+extern fn allow_tls12_c(ctx: i64) -> bool = "tls_allow_tls12";
 extern fn error_text_c(out: u8[>..]&) = "tls_error_text";
 extern fn library_c(out: u8[>..]&) = "tls_library";
 extern fn client_new_c(ca: const u8[:], system: bool, alpn: const u8[:]) -> i64 = "tls_client_new";
@@ -154,7 +155,8 @@ fn server(chain: const u8[:], key: const u8[:], protocols: const u8[:][:]) -> Co
 // OpenSSL's default store, which SSL_CERT_FILE and SSL_CERT_DIR override
 // (docs/architecture.md, "Client TLS"). protocols are the ALPN names it
 // offers, in its order of preference. TLS 1.3 only, with the same suites as
-// a server. False when a protocol name is empty or longer than 255 bytes.
+// a server, unless allow_tls12 is called on it. False when a protocol name is
+// empty or longer than 255 bytes.
 fn client(protocols: const u8[:][:]) -> Context, bool {
     var alpn: u8[>..] = [];
     guard wire(protocols, 255, alpn) else { return Context { .. }, false; }
@@ -191,6 +193,14 @@ fn use_groups(ctx: Context, names: const u8[:]) -> bool {
     if ours(ctx.id) { return s_use_groups(ctx.id, names); }
     return use_groups_c(ctx.id, names);
 }
+
+// Lets the connections of ctx, a client context, take TLS 1.2 from a server
+// without 1.3, which they still prefer: for servers a program can't choose,
+// such as mail servers. Only with ephemeral ECDH and AES-GCM or
+// ChaCha20-Poly1305, and without renegotiation; the certificate is verified
+// as in 1.3. False for a server context, which stays at 1.3. Call it before
+// ctx connects.
+fn allow_tls12(ctx: Context) -> bool { !ours(ctx.id) && allow_tls12_c(ctx.id) }
 
 // server, with the chain and key read from PEM files. False also when a file
 // can't be read.

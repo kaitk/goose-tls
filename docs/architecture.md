@@ -43,10 +43,11 @@ since OpenSSL takes the option only before its first start.
 ## Contexts and connections
 
 A `tls::Context` is a server's or a client's configuration: TLS 1.3 only with its three
-suites, the key exchange groups, and the ALPN protocols. A server's holds its
-certificate chain and key, chooses the suite in its own order, and keeps its session
-tickets' keys ([Session tickets](#session-tickets)). `tls::server` makes one from PEM
-text, and `tls::server_files` from PEM files. The Goose server takes an EC P-256 key,
+suites (a client can [ask for 1.2 too](#client-tls)), the key exchange groups, and the
+ALPN protocols. A server's holds its certificate chain and key, chooses the suite in its
+own order, and keeps its session tickets' keys ([Session tickets](#session-tickets)).
+`tls::server` makes one from PEM text, and `tls::server_files` from PEM files. The Goose
+server takes an EC P-256 key,
 signing with `ecdsa_secp256r1_sha256`, or an RSA key of 2048 bits or more, signing
 with `rsa_pss_rsae_sha256`, and refuses any other. Its default groups are
 X25519MLKEM768 where libcrypto has ML-KEM, X25519, and P-256; `tls::use_groups` sets
@@ -293,6 +294,11 @@ feeding anything. A server that fails verification fails the handshake with
 `tls::FAILED`, and `tls::error_text()` ends with the reason, such as `certificate
 verify failed:self-signed certificate` or `hostname mismatch`.
 `tls::peer_certificate(c)` gives the server's certificate as PEM.
+
+A client takes TLS 1.3 alone, unless its program calls `tls::allow_tls12(ctx)` before the
+context connects. It then also takes 1.2 from a server without 1.3, with ephemeral ECDH
+and AES-GCM or ChaCha20-Poly1305 only, and verifies the certificate the same way.
+`tls::version(c)` says which it got.
 
 ## Keys and certificates
 

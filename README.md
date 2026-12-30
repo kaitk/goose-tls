@@ -29,7 +29,8 @@ How it works is in [architecture](docs/architecture.md), the choices behind it i
 - **Certificates replaced while running**; open connections keep theirs.
 - **QUIC** (RFC 9001): the server's handshake and packet protection, with key updates,
   for a QUIC written in the program, as goose-http's HTTP/3 is.
-- **TLS 1.3 client** over libssl, which verifies the server.
+- **TLS 1.3 client** over libssl, which verifies the server, and takes TLS 1.2 only when
+  the program asks (not in a release yet).
 - **Keys, signatures, and certificates for ACME.**
 
 Tested against `openssl s_client`, curl, RFC 8448's traces, RFC 9001's packets, and
@@ -89,9 +90,9 @@ fn main() {
 goose build server.goose
 ```
 
-The tag `v0.0.12` has every feature above and the performance figures, and builds with
-Goose `v2026.6`; QUIC's mode came in `v0.0.6`, `v0.0.8` fixes its key update and its
-calls on a failed `quic_accept`'s connection, `v0.0.9` adds `quic_seal_all`, which
+The tag `v0.0.12` has every feature above but the client's TLS 1.2, and the performance
+figures, and builds with Goose `v2026.6`; QUIC's mode came in `v0.0.6`, `v0.0.8` fixes
+its key update and its calls on a failed `quic_accept`'s connection, `v0.0.9` adds `quic_seal_all`, which
 seals a flush's packets in one call, `v0.0.10` adds `seal`, which seals records
 straight into the caller's buffer, `v0.0.11` adds `covers` and `not_after`, which
 read a server certificate's names and expiry, and `v0.0.12` adds the table of contexts,
@@ -129,6 +130,7 @@ All of it is in `tls.goose`, in the `tls` namespace.
 | `shutdown(c) -> i64` | Queues close_notify for `drain`: 0, or `FAILED` |
 | `alpn(c)`, `version(c)`, `cipher(c)`, `group(c)` | The negotiated protocol, version, suite, and key exchange group; "" before the handshake |
 | `use_groups(ctx, names) -> bool` | Sets the key exchange groups, such as `"X25519:P-256:P-384"`, before the context's first connection. Otherwise a server takes X25519MLKEM768 where libcrypto has it (3.5 or later), X25519, and P-256, and a client OpenSSL's default, X25519MLKEM768 first from 3.5 |
+| `allow_tls12(ctx) -> bool` | Lets a client context also take TLS 1.2, with ephemeral ECDH and AEAD suites only, before its first connection; false for a server context |
 | `peer_certificate(c)` | The peer's certificate as PEM; "" for none |
 | `error_text()` | Why the last call on this thread failed, in OpenSSL's words |
 | `library()` | The OpenSSL the program runs with |
@@ -160,8 +162,8 @@ The key and certificate calls have no statuses: one that fails leaves through `r
 authorization's digest, is [goose-hash](https://github.com/kaitk/goose-hash)'s.
 
 A context speaks TLS 1.3 only, with `TLS_AES_128_GCM_SHA256`, `TLS_AES_256_GCM_SHA384`,
-and `TLS_CHACHA20_POLY1305_SHA256`, chosen by the server in that order. It passes
-HttpArena's TLS checks: its served certificate, TLS 1.3 with an AEAD suite, ALPN, and no
+and `TLS_CHACHA20_POLY1305_SHA256`, chosen by the server in that order; a client's also
+takes TLS 1.2 after `allow_tls12`. A server passes HttpArena's TLS checks: its served certificate, TLS 1.3 with an AEAD suite, ALPN, and no
 obsolete protocol or weak cipher.
 
 ## Layout

@@ -41,6 +41,13 @@ fn main() {
     check::that("a client trusting the system's authorities", yok);
     try("a self-signed certificate", system, sctx, "localhost");
 
+    // scripts/test-handshake.sh has the servers with TLS 1.2 alone.
+    let older, lok = tls::client_trusting(CRT, ["http/1.1"]);
+    check::that("a client that also takes TLS 1.2", lok && tls::allow_tls12(older));
+    try("it prefers TLS 1.3", older, sctx, "localhost");
+    tls::free(older);
+    check::that("a server doesn't take TLS 1.2", !tls::allow_tls12(sctx));
+
     let none, nok = tls::client_trusting("no certificates", []);
     check::that("a client trusting no certificates isn't made", !nok && !tls::ok(none));
     tls::error_text();
