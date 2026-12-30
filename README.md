@@ -30,7 +30,7 @@ How it works is in [architecture](docs/architecture.md), the choices behind it i
 - **QUIC** (RFC 9001): the server's handshake and packet protection, with key updates,
   for a QUIC written in the program, as goose-http's HTTP/3 is.
 - **TLS 1.3 client** over libssl, which verifies the server, and takes TLS 1.2 only when
-  the program asks (not in a release yet).
+  the program asks.
 - **Keys, signatures, and certificates for ACME.**
 
 Tested against `openssl s_client`, curl, RFC 8448's traces, RFC 9001's packets, and
@@ -64,7 +64,7 @@ OpenSSL's headers and libraries installed ([development](docs/development.md#ope
 
 ```goose
 import std;
-import tls from "github.com/kaitk/goose-tls@v0.0.12";
+import tls from "github.com/kaitk/goose-tls@v0.0.13";
 
 fn main() {
     let ctx, ok = tls::server_files("server.crt", "server.key", ["h2", "http/1.1"]);
@@ -90,13 +90,14 @@ fn main() {
 goose build server.goose
 ```
 
-The tag `v0.0.12` has every feature above but the client's TLS 1.2, and the performance
-figures, and builds with Goose `v2026.6`; QUIC's mode came in `v0.0.6`, `v0.0.8` fixes
-its key update and its calls on a failed `quic_accept`'s connection, `v0.0.9` adds `quic_seal_all`, which
+The tag `v0.0.13` has every feature above and the performance figures, and builds with
+Goose `v2026.6`; QUIC's mode came in `v0.0.6`, `v0.0.8` fixes its key update and its
+calls on a failed `quic_accept`'s connection, `v0.0.9` adds `quic_seal_all`, which
 seals a flush's packets in one call, `v0.0.10` adds `seal`, which seals records
 straight into the caller's buffer, `v0.0.11` adds `covers` and `not_after`, which
-read a server certificate's names and expiry, and `v0.0.12` adds the table of contexts,
-`refuse`, and the tags for QUIC's Retry, and no longer cleans up OpenSSL at exit.
+read a server certificate's names and expiry, `v0.0.12` adds the table of contexts,
+`refuse`, and the tags for QUIC's Retry, and no longer cleans up OpenSSL at exit, and
+`v0.0.13` adds `allow_tls12`, a client's TLS 1.2.
 `v0.0.4` replaced libssl's server with the Goose server and removed kTLS's calls;
 `v0.0.3` is the last release with both.
 
